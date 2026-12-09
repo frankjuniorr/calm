@@ -1,0 +1,13 @@
+# keep the build context minimal: only Go sources are needed
+data/
+*.db
+*.db-*
+.env
+.env.*
+coverage*
+*.out
+*.test
+.git
+.github
+Dockerfile
+.dockerignore

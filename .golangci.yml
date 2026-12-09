@@ -1,0 +1,51 @@
+# golangci-lint v2 config shared by api/ and cli/ (run from each module dir with --config ../.golangci.yml)
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - gosec
+    - nilerr
+    - unconvert
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*database/sql.Tx).Rollback # deferred rollback after commit is a no-op
+        - (net/http.ResponseWriter).Write
+        - (*encoding/json.Encoder).Encode # writing JSON responses; client gone = nothing to do
+        - (*encoding/csv.Writer).Write # errors surface on Flush/Error
+        - (*github.com/xuri/excelize/v2.File).SetCellValue
+        - (*github.com/xuri/excelize/v2.File).SetCellStyle
+        - (*github.com/xuri/excelize/v2.File).SetSheetName
+        - (*github.com/xuri/excelize/v2.File).SetPanes
+    gosec:
+      excludes:
+        - G104 # covered by errcheck
+        - G301 # data dirs live in a container volume owned by the app user
+        - G306 # exported files / cached media are not secret
+        - G118 # background jobs intentionally outlive the request
+    staticcheck:
+      checks:
+        - all
+        - -ST1000 # package comments
+        - -ST1003 # naming (Portuguese domain terms)
+        - -ST1005 # user-facing error strings start with proper nouns (Discogs, Apify, Open Library)
+  exclusions:
+    presets:
+      - comments
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [gosec, errcheck, bodyclose]
+      # People tables/fields come from a fixed in-code registry, never from user input.
+      - path: internal/store/people\.go
+        linters: [gosec]
+        text: "G20[12]"
+
+formatters:
+  enable:
+    - gofmt

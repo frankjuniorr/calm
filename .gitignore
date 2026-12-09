@@ -1,0 +1,31 @@
+# private / local
+.claude/
+.env
+.env.*
+!.env.example
+
+# data
+data/
+/data/
+*.db
+*.db-*
+*.db*
+
+# build output
+node_modules/
+dist/
+bin/
+/cli/calm
+/api/calm-api
+*.tsbuildinfo
+
+# tests / coverage
+coverage/
+coverage*.out
+*.coverprofile
+*.out
+*.test
+
+# tooling
+*.sarif
+.DS_Store

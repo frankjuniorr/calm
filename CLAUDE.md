@@ -1,0 +1,140 @@
+# CLAUDE.md
+
+Guidance for Claude Code (claude.ai/code) and other contributors working in this repository.
+
+## What this is
+
+**CALM — Collection Archiving & Library Manager**: a self-hosted catalog for personal collections
+(vinyl records, books, comics, electronics). Three components in one repo:
+
+| Dir | Component | Stack |
+|---|---|---|
+| `api/` | REST API (`calm-api`) | Go, chi, SQLite via `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`) |
+| `web/` | Web UI (`calm-web`) | React + Vite + TypeScript + Tailwind + Recharts, served by nginx |
+| `cli/` | CLI (`calm`) | Go + cobra, HTTP client of the API |
+
+`go.work` at the root ties `api` and `cli` together (run Go commands inside each module dir; `go build ./...`
+at the root does not work).
+
+### Runtime architecture
+
+```
+browser ──► calm-web (nginx, :8080, non-root)
+              ├─ /            static SPA (dist/)
+              └─ /api/ /media/ /healthz ──► calm-api (:8080, uid 10001) ──► /data (calm.db + media/)
+```
+
+- Only `calm-web` is published; `calm-api` is reachable on the internal network as `api:8080`
+  (override with `CALM_API_UPSTREAM`; DNS via `NGINX_RESOLVER`, default Docker's `127.0.0.11`).
+- nginx config: `web/nginx/nginx.conf` (non-root main config) + `web/nginx/default.conf.template`
+  (rendered by `web/nginx/entrypoint.sh` with `envsubst`). Upload limit: 64 MB.
+- Health: `calm-api` `/healthz` (DB ping); `calm-web` `/web-healthz` (nginx only).
+- Collections are declared in Go (`api/internal/collections`): the schema drives validation, the
+  `/api/v1/{c}/schema` endpoint, dynamic forms, import/export columns, CLI and dashboards.
+  Items live in one `items` table with an `attributes` JSON column.
+- Images: uploaded or cached from a remote `image_url`, stored under `/data/media` with thumbnails.
+- **Pick lists and registries live only in the database** (see below). The code holds the schema
+  (which fields are pick lists, single/multi, max, strict), never the values.
+- External metadata: Discogs, Open Library, BrasilAPI, Wikidata, Apify (all optional).
+
+### Configuration (env)
+
+| Var | Used by | Default |
+|---|---|---|
+| `CALM_DATA_DIR` | api | `./data` (`/data` in the image) |
+| `CALM_ADDR` | api | `:8080` |
+| `CALM_DISCOGS_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
+| `CALM_APIFY_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
+| `CALM_API_UPSTREAM` | web | `http://api:8080` |
+| `NGINX_RESOLVER` | web | `127.0.0.11` |
+| `CALM_PORT` | docker compose | `8088` (host port → web `8080`) |
+| `CALM_API_URL` | cli, vite dev proxy | `http://localhost:8088` (cli) / `http://localhost:8080` (vite) |
+
+## Pick lists and registries (no values in code)
+
+| Kind | Fields | Storage |
+|---|---|---|
+| Pick lists | every `select`/`multiselect` field (countries, genres, formats, tags, types, publishers, universes, brands, categories, status, ...) | `options` table (`collection`, `field`, `value`) |
+| Registries | stores, labels, authors, artists | `stores`, `labels`, `authors`, `artists` tables |
+
+- A fresh install starts with **empty lists**. On every startup the API backfills lists/registries from
+  values already used by items (idempotent), and saving/importing an item registers its new values.
+- **Strict** fields (e.g. vinyl genres, book/comic tags) only accept registered values on create/update
+  (422 otherwise); the value is rewritten to the registered spelling. Item import (`/import`) registers
+  new values instead of failing.
+- Manage lists in the UI (tab **Listas** in each collection, plus the dedicated tabs) or via API:
+  `GET|POST|PUT|DELETE /api/v1/registry/options/{collection}/{field}` (list / add / rename+rewrite items /
+  remove if unused).
+- Bulk load: `GET /api/v1/registry/export` and `POST /api/v1/registry/import` (JSON below; import only
+  adds missing entries, case-insensitive, never overwrites). CLI: `calm options export --out f.json`,
+  `calm options import f.json`, `calm options list <collection> <field>`. UI: Ajustes → Importar e exportar.
+
+```json
+{
+  "version": 1,
+  "options": { "vinyl": { "genres": ["Rock", "Jazz"], "country": ["Brasil"] }, "book": { "tags": ["Ficção"] } },
+  "stores":  [{ "name": "Some Record Shop", "kind": "loja" }, { "name": "A Friend", "kind": "amigo" }],
+  "labels":  [{ "name": "Some Label", "country": "Brasil" }],
+  "authors": [{ "name": "Some Author" }],
+  "artists": [{ "name": "Some Band", "country": "Brasil" }]
+}
+```
+
+Never add value lists (or real names) to the code: keep personal seed files outside the repo
+(`.claude/` is git-ignored) and load them with `calm options import`.
+
+## Commands (`just`)
+
+```bash
+just up | down          # docker compose (web on http://localhost:${CALM_PORT:-8088})
+just dev-api            # API on :8080, data in ./data (loads .env if present)
+just dev-web            # Vite dev server, proxies /api /media /healthz to CALM_API_URL
+just build-cli          # ./bin/calm
+just test               # go test -race -cover (api, cli)
+just lint               # go vet + golangci-lint (api, cli) + oxlint + tsc (web)
+just scan               # gitleaks, trivy fs, govulncheck, npm audit (skips tools not installed)
+just scan-images        # build both images locally + trivy image
+just release X.Y.Z      # annotated tag vX.Y.Z on main + push → Release workflow
+```
+
+Web only: `cd web && npm ci && npm run lint && npm run typecheck && npm run build`.
+
+## CI/CD (`.github/workflows`)
+
+- `ci.yml` (PR + push to main): Go vet/golangci-lint/test/govulncheck, web lint/typecheck/build/audit,
+  hadolint, actionlint, gitleaks (full history), Trivy fs (SARIF), dependency review, image build + Trivy.
+- `codeql.yml`: Go, JS/TS and Actions (push, PR, weekly).
+- `release.yml` (tag `v*`): Trivy gate → multi-arch push to GHCR (`X.Y.Z`, `X.Y`, `latest`) with SBOM
+  and provenance → cosign keyless signing → build provenance attestation → GitHub Release.
+- `scan-images.yml`: weekly Trivy scan of the published `latest` images.
+- Dependabot: gomod, npm, docker, github-actions (weekly, grouped).
+
+## Conventions
+
+- **Go**: `gofmt`; lint config in `.golangci.yml` (shared by both modules, run with
+  `--config ../.golangci.yml`). Table-driven tests; SQLite in temp dirs. No CGO.
+  User-facing error strings are Portuguese and may start with a proper noun (ST1005 disabled).
+- **Web**: TypeScript strict; lint with **oxlint** (`web/.oxlintrc.json`). typescript-eslint does not
+  support the TypeScript 7 native compiler used here, so ESLint is not used.
+- **Docker**: base images pinned by tag **and** digest; Dependabot bumps them. Build stages run on
+  `$BUILDPLATFORM` (cross-compile) so multi-arch builds stay fast. Runtime images are non-root
+  (api uid 10001, web uid 10101), run fine with `read_only: true` + tmpfs `/tmp`.
+- **GitHub Actions**: every `uses:` pinned to a full commit SHA with a `# vX.Y.Z` comment;
+  `permissions: {}` at the top and least privilege per job; `concurrency` set; `persist-credentials: false`.
+- Commits: Conventional Commits (`feat:`, `fix:`, `build(deps):`, `ci:` ...).
+- Releases only via `just release` (semver, clean tree, on main, in sync with origin).
+
+## Secrets
+
+- **Never commit `.env`** (git-ignored; `.env.example` documents the variables with empty values).
+- Real values live in a **password manager**; deployments inject them from their own secret store.
+- CI uses **only the ephemeral `GITHUB_TOKEN`** — no repository secrets. Do not add any.
+- Tokens saved from the UI are stored in the SQLite `settings` table: treat DB backups as sensitive.
+  The API never returns token values, only whether one is configured.
+- Do not put personal data (names, hostnames, IPs, domains, private links, local paths) in tracked
+  files, including test fixtures (use fictitious names). Private notes belong in `.claude/` (git-ignored).
+
+## Security model
+
+No authentication by design: run CALM only on a trusted network (LAN/VPN) behind a reverse proxy.
+See `SECURITY.md`.
