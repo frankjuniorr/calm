@@ -7,6 +7,8 @@ import { findTrack } from '../lib/tracks'
 import { api, type Collection, type Item, type Stats } from '../lib/api'
 import { dateShort, first, list, money, useRegistry } from '../lib/data'
 import Dropdown from '../components/Dropdown'
+import { CoverPlay, SpotifyRefresh } from '../components/Spotify'
+import { useSpotifyLinks } from '../lib/spotify'
 import { BookCover, ComicCover, DeviceImg, Empty, Img, Loading, Sleeve } from '../components/ui'
 import { Dots, Who, WhoList, registryOf } from '../components/Who'
 
@@ -101,19 +103,22 @@ function Card({ it, schema, no, q }: { it: Item; schema: Collection; no?: number
   }
   const pending = col === 'vinyl' && isPending(it)
   return (
-    <Link to={to} className="group block">
-      <div className="relative">
-        <Sleeve item={it} dim={pending} className="shadow-[0_14px_24px_-16px_rgba(0,0,0,.9)] transition duration-300 group-hover:-translate-y-1" />
-        <div className="absolute left-2 top-2 flex flex-col items-start gap-1"><Badges item={it} schema={schema} /></div>
-      </div>
-      <div className="mt-3 flex items-start justify-between gap-2">
-        <div className="serif line-clamp-2 text-[19px] leading-[1.1]">{it.data.title}</div>
-        <span className="mono mt-1 shrink-0 text-[10px] text-faint">{no ?? ''}</span>
-      </div>
-      <div className="mt-0.5 truncate text-[12px] text-muted">{registryOf(schema.primary) ? <WhoList kind={registryOf(schema.primary)!} names={list(it.data[schema.primary])} size={16} /> : show(it.data[schema.primary])}</div>
-      <div className="meta mt-1 truncate"><Dots parts={[(it.data.release_year ?? it.data.year) as number, it.data.label ? <Who kind="labels" name={String(it.data.label)} size={14} /> : it.data.publisher as string]} /></div>
-      {track && <div className="mono mt-1 truncate text-[11px] text-accent" title={track}>♪ {track}</div>}
-    </Link>
+    <div className="group relative">
+      <Link to={to} className="block">
+        <div className="relative">
+          <Sleeve item={it} dim={pending} className="shadow-[0_14px_24px_-16px_rgba(0,0,0,.9)] transition duration-300 group-hover:-translate-y-1" />
+          <div className="absolute left-2 top-2 flex flex-col items-start gap-1"><Badges item={it} schema={schema} /></div>
+        </div>
+        <div className="mt-3 flex items-start justify-between gap-2">
+          <div className="serif line-clamp-2 text-[19px] leading-[1.1]">{it.data.title}</div>
+          <span className="mono mt-1 shrink-0 text-[10px] text-faint">{no ?? ''}</span>
+        </div>
+        <div className="mt-0.5 truncate text-[12px] text-muted">{registryOf(schema.primary) ? <WhoList kind={registryOf(schema.primary)!} names={list(it.data[schema.primary])} size={16} /> : show(it.data[schema.primary])}</div>
+        <div className="meta mt-1 truncate"><Dots parts={[(it.data.release_year ?? it.data.year) as number, it.data.label ? <Who kind="labels" name={String(it.data.label)} size={14} /> : it.data.publisher as string]} /></div>
+        {track && <div className="mono mt-1 truncate text-[11px] text-accent" title={track}>♪ {track}</div>}
+      </Link>
+      {col === 'vinyl' && <CoverPlay item={it} />}
+    </div>
   )
 }
 
@@ -206,6 +211,8 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
   const pending = sp.get('pending') ?? ''
   const gift = sp.get('gift') ?? ''
   const cover = sp.get('cover') ?? ''
+  const { data: spot } = useSpotifyLinks(isVinyl)
+  const onSpotify = isVinyl && spot?.configured ? sp.get('spotify') ?? '' : ''
 
   const params = useMemo(() => {
     const p = new URLSearchParams({ q, sort, page: String(page), per_page: String(per) })
@@ -213,8 +220,9 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
     if (pending) p.set('pending', pending)
     if (gift) p.set('gift', gift)
     if (cover) p.set('cover', cover)
+    if (onSpotify) p.set('spotify', onSpotify)
     return p
-  }, [q, sort, page, per, sp, pending, gift, cover])
+  }, [q, sort, page, per, sp, pending, gift, cover, onSpotify])
 
   const { data } = useQuery({ queryKey: ['items', col, params.toString()], queryFn: () => api.items(col, params), placeholderData: keepPreviousData })
   const { data: stats } = useQuery({ queryKey: ['stats', col], queryFn: () => api.stats(col) })
@@ -272,6 +280,10 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
               options={[{ value: '0', label: 'Na coleção' }, { value: '1', label: 'A caminho' }]} />
             <Dropdown label="Presente" value={gift} onChange={(v) => set('gift', v)}
               options={[{ value: '1', label: 'Só presentes' }, { value: '0', label: 'Comprados' }]} />
+            {spot?.configured && (
+              <Dropdown label="Spotify" value={onSpotify} onChange={(v) => set('spotify', v)}
+                options={[{ value: '1', label: 'No Spotify' }, { value: '0', label: 'Sem Spotify' }]} />
+            )}
           </>
         )}
         <div className="ml-auto flex items-center gap-4">
@@ -287,6 +299,8 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
             ]} />
         </div>
       </div>
+
+      {isVinyl && view === 'gallery' && spot?.configured && <div className="mb-8 flex justify-end"><SpotifyRefresh /></div>}
 
       {!data ? <Loading /> : data.items.length === 0 ? <Empty>Nada encontrado com esses filtros.</Empty> : view === 'gallery' ? (
         <div className={`grid gap-x-7 gap-y-12 ${col === 'electronic' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6'}`}>

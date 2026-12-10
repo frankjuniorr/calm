@@ -21,6 +21,7 @@ import (
 
 	"calm/api/internal/collections"
 	"calm/api/internal/media"
+	"calm/api/internal/spotify"
 	"calm/api/internal/store"
 	"calm/api/internal/transfer"
 
@@ -40,12 +41,15 @@ type Server struct {
 	wantAt    time.Time
 	wantItems []discogs.Want
 	wantGone  map[int]time.Time // removed ids: Discogs keeps listing them for a while
+
+	spot spotifyState
 }
 
 type ctxKey struct{}
 
 func New(st *store.Store, m media.ImageStore) http.Handler {
 	s := &Server{st: st, media: m, books: bookinfo.NewResolver(), idCache: map[string]string{}, wantGone: map[int]time.Time{}}
+	s.spot.newClient = spotify.New
 	ctx := context.Background()
 	if err := st.SeedRegistries(ctx); err != nil {
 		slog.Error("seed registries", "err", err)
@@ -81,6 +85,7 @@ func New(st *store.Store, m media.ImageStore) http.Handler {
 		r.Delete("/settings/discogs", s.discogsRemove)
 		r.Get("/discogs/wants", s.discogsWants)
 		r.Delete("/discogs/wants/{id}", s.discogsWantDelete)
+		s.routeSpotify(r)
 		r.Get("/settings/apify", s.apifyStatus)
 		r.Put("/settings/apify", s.apifySave)
 		r.Delete("/settings/apify", s.apifyRemove)
@@ -312,7 +317,7 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 	}
 	page, _ := strconv.Atoi(q.Get("page"))
 	per, _ := strconv.Atoi(q.Get("per_page"))
-	items, total, err := s.st.List(r.Context(), store.ListParams{Collection: c, Q: q.Get("q"), Filters: filters, Pending: q.Get("pending"), Gift: q.Get("gift"), Cover: q.Get("cover"), Sort: q.Get("sort"), Page: page, PerPage: per})
+	items, total, err := s.st.List(r.Context(), store.ListParams{Collection: c, Q: q.Get("q"), Filters: filters, Pending: q.Get("pending"), Gift: q.Get("gift"), Cover: q.Get("cover"), Spotify: q.Get("spotify"), Sort: q.Get("sort"), Page: page, PerPage: per})
 	if err != nil {
 		fail(w, 500, err)
 		return
@@ -355,6 +360,7 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request) {
 	}{itemJSON: present(it)}
 	if c.Key == "vinyl" {
 		out.Discogs = s.syncDiscogs(r.Context(), data)
+		s.spotifyAfterSave(it)
 	}
 	writeJSON(w, 201, out)
 }
@@ -417,6 +423,7 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request, merge bool) {
 		s.storeErr(w, err)
 		return
 	}
+	s.spotifyAfterSave(it)
 	writeJSON(w, 200, present(it))
 }
 

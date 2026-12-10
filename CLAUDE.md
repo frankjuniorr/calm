@@ -35,6 +35,8 @@ browser ──► calm-web (nginx, :8080, non-root)
 - Images: uploaded or cached from a remote `image_url`, stored under `/data/media` with thumbnails.
 - **Pick lists and registries live only in the database** (see below). The code holds the schema
   (which fields are pick lists, single/multi, max, strict), never the values.
+- Spotify (optional, vinyl only): the API matches records to albums (client credentials, no user
+  login) and stores only the album id in `spotify_links`; playback is Spotify's embed in the browser.
 - External metadata: Discogs, Open Library, BrasilAPI, Wikidata, Apify (all optional).
 
 ### Configuration (env)
@@ -45,6 +47,7 @@ browser ──► calm-web (nginx, :8080, non-root)
 | `CALM_ADDR` | api | `:8080` |
 | `CALM_DISCOGS_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
 | `CALM_APIFY_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
+| `CALM_SPOTIFY_CLIENT_ID` / `CALM_SPOTIFY_CLIENT_SECRET` | api | empty (optional; credentials saved in the UI take precedence) |
 | `CALM_API_UPSTREAM` | web | `http://api:8080` |
 | `NGINX_RESOLVER` | web | `127.0.0.11` |
 | `CALM_PORT` | docker compose | `8088` (host port → web `8080`) |

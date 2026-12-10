@@ -55,7 +55,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: single writer, keeps things simple and safe
-	if _, err := db.Exec(schema + registrySchema); err != nil {
+	if _, err := db.Exec(schema + registrySchema + spotifySchema); err != nil {
 		return nil, err
 	}
 	migrateRegistry(db)
@@ -233,6 +233,7 @@ type ListParams struct {
 	Pending    string // "1": no purchase date yet (not physically owned); "0": already in hand
 	Cover      string // "0": without cover; "1": with cover
 	Gift       string // "1": price is zero; "0": paid
+	Spotify    string // "1": album found on Spotify; "0": checked and not found
 	Sort       string // field key, prefix "-" for descending
 	Page       int
 	PerPage    int
@@ -289,6 +290,13 @@ func (s *Store) List(ctx context.Context, p ListParams) ([]*Item, int, error) {
 		where = append(where, "price = 0")
 	case "0":
 		where = append(where, "(price IS NULL OR price > 0)")
+	}
+	if p.Spotify == "0" || p.Spotify == "1" {
+		op := "="
+		if p.Spotify == "1" {
+			op = "!="
+		}
+		where = append(where, "EXISTS (SELECT 1 FROM spotify_links l WHERE l.item_id = items.id AND l.album_id "+op+" '')")
 	}
 	for k, v := range p.Filters {
 		fl := p.Collection.Field(k)

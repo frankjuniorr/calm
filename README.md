@@ -28,7 +28,7 @@ services:
   api:
     image: ghcr.io/frankjuniorr/calm-api:1.0.0
     restart: unless-stopped
-    env_file: [.env]          # CALM_DISCOGS_TOKEN / CALM_APIFY_TOKEN (opcionais)
+    env_file: [.env]          # tokens e credenciais das integrações (opcionais)
     volumes: [calm-data:/data]
     read_only: true
     tmpfs: [/tmp]
@@ -68,6 +68,7 @@ local ou injetados pelo sistema de deploy.
 |---|---|
 | `CALM_DISCOGS_TOKEN` | Token pessoal do Discogs (busca de discos, wishlist, sync). Opcional; também configurável pela UI (o da UI tem precedência). |
 | `CALM_APIFY_TOKEN` | Token do Apify (fotos de perfil do Instagram). Opcional; também configurável pela UI (o da UI tem precedência). |
+| `CALM_SPOTIFY_CLIENT_ID` / `CALM_SPOTIFY_CLIENT_SECRET` | Credenciais de um app do Spotify (procura os discos e mostra o player). Opcionais; também configuráveis pela UI (a da UI tem precedência). |
 | `CALM_PORT` | Porta do host onde o `docker compose` publica o web (padrão `8088`). |
 
 Tokens salvos pela UI ficam na tabela `settings` do SQLite — trate backups do banco como sensíveis.
