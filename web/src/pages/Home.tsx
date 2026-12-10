@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { api, type Item } from '../lib/api'
 import { meta } from '../lib/meta'
-import { CLOTH, buildSeries, dateShort, first, hash, list, money, monthYear, num, useAll, useRegistry } from '../lib/data'
-import { ComicCover, Img, SectionHead, Sleeve } from '../components/ui'
+import { buildSeries, dateShort, first, list, money, monthYear, num, useAll, useRegistry } from '../lib/data'
+import { ComicCover, Img, SectionHead, Sleeve, Spine } from '../components/ui'
 import { Dots, Who, WhoList } from '../components/Who'
 
 const KIND: Record<string, string> = { vinyl: 'Disco', book: 'Livro', comic: 'Quadrinho', electronic: 'Eletrônico' }
@@ -55,8 +55,8 @@ export default function Home() {
   const unread = (books?.items ?? []).filter((b) => b.data.read === false)
   const nextRead = pick(unread, seed >> 3)
   const valuable = useMemo(() => [...(devices?.items ?? [])].sort((a, b) => (Number(b.data.price) || 0) - (Number(a.data.price) || 0)).slice(0, 3), [devices])
-  const spines = useMemo(() => (books?.items ?? []).filter((b) => b.data.pages).slice(0, 18), [books])
-  const covers = series.slice(0, 2).map((s) => s.items[s.items.length - 1])
+  const spines = useMemo(() => [...(books?.items ?? [])].sort(byRecent).slice(0, 18), [books])
+  const latestComics = useMemo(() => [...(comics?.items ?? [])].sort(byRecent).slice(0, 3), [comics])
 
   const since = [
     sv?.first_purchase && `discos desde ${monthYear(sv.first_purchase)}`,
@@ -108,22 +108,16 @@ export default function Home() {
             ))}
           </div>
         </Tile>
-        <Tile col="book" count={`${count('book')?.count ?? '—'} livros`} caption="Na imagem: lombadas da estante, largura pelo nº de páginas" title="Livros"
+        <Tile col="book" count={`${count('book')?.count ?? '—'} livros`} caption={`Na imagem: as lombadas das ${spines.length} últimas aquisições, largura pelo nº de páginas`} title="Livros"
           text="A estante por lombadas, agrupada por autor, gênero ou tag, com o estado de leitura de cada volume.">
-          <div className="flex h-[200px] w-full items-end gap-px overflow-hidden border-b-[6px] border-[#2a2b25]">
-            {spines.map((b) => {
-              const t = String(b.data.title)
-              return <span key={b.id} className="relative block shrink-0 border-l border-white/10 transition duration-300 group-hover:-translate-y-1"
-                style={{ width: Math.round(Math.min(34, Math.max(14, 10 + (Number(b.data.pages) || 200) / 30))), height: 120 + (hash(t + 'h') % 64), background: CLOTH[hash(t) % CLOTH.length] }}>
-                {b.data.read === true && <i className="absolute inset-x-0 top-2.5 h-[3px] bg-[#E9DFC8] opacity-85" />}
-              </span>
-            })}
+          <div className="flex h-[232px] w-full items-end gap-px overflow-hidden border-b-[6px] border-[#2a2b25]">
+            {spines.map((b) => <Spine key={b.id} item={b} compact />)}
           </div>
         </Tile>
-        <Tile col="comic" count={`${count('comic')?.count ?? '—'} edições`} caption={`Na imagem: as séries ${covers.map((c) => first(c.data.title).split(/[|:]/)[0].trim()).join(' e ')}`} title="Quadrinhos"
+        <Tile col="comic" count={`${count('comic')?.count ?? '—'} edições`} caption={`Na imagem: as ${latestComics.length} últimas aquisições`} title="Quadrinhos"
           text="Capas como galeria de arte, séries em sequência e as edições que ainda faltam.">
-          <div className="flex items-end gap-4">
-            {covers.map((c, i) => <div key={c.id} className="w-[150px] transition group-hover:-translate-y-1" style={{ transform: `rotate(${i ? 2 : -2}deg)` }}><ComicCover item={c} /></div>)}
+          <div className="flex w-full items-end gap-3">
+            {latestComics.map((c, i) => <div key={c.id} className="min-w-0 max-w-[150px] flex-1 transition group-hover:-translate-y-1" style={{ transform: `rotate(${[-2, 2, -1, 3][i]}deg)` }}><ComicCover item={c} /></div>)}
           </div>
         </Tile>
         <Tile col="electronic" count={`${count('electronic')?.count ?? '—'} itens`} caption="Na imagem: etiquetas de patrimônio dos 3 itens mais valiosos" title="Eletrônicos"

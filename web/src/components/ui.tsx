@@ -155,20 +155,22 @@ export function BookCover({ item, className = '', big }: { item: Item; className
 }
 
 /** Book spine: width from page count, height from title length (stable), read = gilt band. */
-export function Spine({ item, on, onClick }: { item: Item; on?: boolean; onClick?: () => void }) {
+export function Spine({ item, on, onClick, compact }: { item: Item; on?: boolean; onClick?: () => void; compact?: boolean }) {
   const title = String(item.data.title ?? '')
   const pages = Number(item.data.pages) || 220
   const w = Math.round(Math.min(46, Math.max(18, 14 + pages / 28)))
-  const h = 236 + (hash(title + 'h') % 64)
+  // compact: shorter and not clickable, for previews that are already inside a link
+  const h = compact ? 196 + (hash(title + 'h') % 32) : 236 + (hash(title + 'h') % 64)
+  const Tag = compact ? 'span' : 'button'
   const size = w >= 34 ? 17 : w >= 26 ? 15 : 13
   const surname = first(item.data.authors).split(/\s+/).pop() ?? ''
   return (
-    <button type="button" className="spine" data-on={on} onClick={onClick} title={`${title} — ${list(item.data.authors).join(', ')}`}
+    <Tag type={compact ? undefined : 'button'} className="spine" data-on={on} onClick={onClick} title={`${title} — ${list(item.data.authors).join(', ')}`}
       style={{ width: w, height: h, background: CLOTH[hash(title) % CLOTH.length] }}>
       {item.data.read === true && <i className="bd" aria-hidden />}
       <span className="st" style={{ fontSize: size, maxHeight: h - 104 }}>{title}</span>
       <span className="sa">{surname}</span>
-    </button>
+    </Tag>
   )
 }
 
