@@ -6,6 +6,8 @@ import { SectionHead } from '../components/ui'
 import { apify, discogs } from '../lib/api'
 import { useDialogs } from '../components/Dialogs'
 import Transfer, { ListsTransfer } from './Transfer'
+import { SpotifyRefresh } from '../components/Spotify'
+import { spotify } from '../lib/spotify'
 
 function DiscogsCard() {
   const qc = useQueryClient()
@@ -86,6 +88,47 @@ function ApifyCard() {
   )
 }
 
+function SpotifyCard() {
+  const qc = useQueryClient()
+  const { confirm } = useDialogs()
+  const { data: st } = useQuery({ queryKey: ['spotify', 'status'], queryFn: spotify.status })
+  const [id, setId] = useState('')
+  const [secret, setSecret] = useState('')
+  const refresh = () => qc.invalidateQueries({ queryKey: ['spotify'] })
+  const save = useMutation({ mutationFn: () => spotify.save(id.trim(), secret.trim()), onSuccess: () => { setId(''); setSecret(''); refresh() } })
+  const remove = useMutation({ mutationFn: spotify.remove, onSuccess: refresh })
+  const saved = st?.configured ? '•••••••• (salvo)' : ''
+  return (
+    <section className="grid gap-8 border-b border-line py-8 md:grid-cols-12">
+      <div className="md:col-span-4">
+        <h3 className="serif text-[30px] leading-none">Spotify</h3>
+        <div className={`mono mt-2 text-[11px] ${st?.configured ? 'text-[#86cca4]' : 'text-muted'}`}>{st?.configured ? 'Configurado' : 'Não configurado'}</div>
+        <p className="mt-3 text-[13px] text-muted">Procura seus discos de vinil no Spotify para ouvi-los na galeria e na página de cada disco.</p>
+      </div>
+      <div className="md:col-span-8">
+      <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); if (id.trim() && secret.trim()) save.mutate() }}>
+        <label className="min-w-52 flex-1">
+          <span className="label mb-2 block text-[10px]">Client ID</span>
+          <input autoComplete="off" className="input-box w-full text-[14px] outline-none" value={id} onChange={(e) => setId(e.target.value)} placeholder={saved || 'Cole o Client ID'} />
+        </label>
+        <label className="min-w-52 flex-1">
+          <span className="label mb-2 block text-[10px]">Client secret</span>
+          <input type="password" autoComplete="off" className="input-box w-full text-[14px] outline-none" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={saved || 'Cole o Client secret'} />
+        </label>
+        <button className="btn btn-outline min-h-[42px]" disabled={!id.trim() || !secret.trim() || save.isPending}>
+          {save.isPending && <Loader2 size={16} className="animate-spin" />} Salvar e testar
+        </button>
+        {st?.configured && st.source === 'settings' && <button type="button" className="btn btn-ghost min-h-[42px]" onClick={async () => (await confirm({ title: 'Remover credenciais do Spotify?', message: 'O player e a busca no Spotify somem até você cadastrar de novo. Os discos já vinculados continuam guardados.', confirmLabel: 'Remover', danger: true })) && remove.mutate()}>Remover</button>}
+      </form>
+      {save.error && <p className="mt-3 text-[13px] text-[#e8907f]">{save.error.message}</p>}
+      {st?.source === 'env' && <p className="meta mt-3">Credenciais vindas das variáveis CALM_SPOTIFY_CLIENT_ID e CALM_SPOTIFY_CLIENT_SECRET do servidor.</p>}
+      <p className="meta mt-3">Crie um app em developer.spotify.com/dashboard (exige Premium). Os valores ficam no banco do CALM e não voltam a ser exibidos.</p>
+      <div className="mt-4"><SpotifyRefresh /></div>
+      </div>
+    </section>
+  )
+}
+
 const THEMES: [string, string, string][] = [
   ['Início', 'Midnight Archive', ''], ['Discos de Vinil', 'Midnight Archive', 'vinyl'], ['Livros', 'Midnight Library', 'book'],
   ['Quadrinhos', 'Pulp Night', 'comic'], ['Eletrônicos', 'Graphite', 'electronic'],
@@ -116,9 +159,9 @@ export default function Settings() {
   useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView() }, [hash])
   return (
     <div className="rise">
-      <h1 className="serif text-[clamp(56px,7vw,88px)] font-normal leading-none">Ajustes</h1>
+      <h1 className="serif text-[clamp(56px,7vw,88px)] font-normal leading-none">Configurações</h1>
       <SectionHead n="01" title="Integrações" className="mt-12" />
-      <DiscogsCard /><ApifyCard />
+      <DiscogsCard /><ApifyCard /><SpotifyCard />
       <div className="mt-16 grid gap-12 lg:grid-cols-12">
         <div className="lg:col-span-7"><SectionHead n="02" title="Importar e exportar" /><Transfer /><ListsTransfer /></div>
         <div className="lg:col-span-5"><SectionHead n="03" title="Aparência" /><Appearance /></div>

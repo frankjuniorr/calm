@@ -25,7 +25,7 @@ export default function DiscogsLookup({ onPick }: { onPick: (data: Record<string
   if (status && !status.configured) {
     return (
       <div className="border-b border-line px-6 py-4 text-[13px] text-muted md:px-8">
-        Quer preencher os campos automaticamente? Configure o Discogs em <Link className="link" to="/settings">Ajustes → Integrações</Link>.
+        Quer preencher os campos automaticamente? Configure o Discogs em <Link className="link" to="/settings">Configurações → Integrações</Link>.
       </div>
     )
   }

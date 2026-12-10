@@ -78,7 +78,7 @@ export default function App() {
             <GlobalSearch />
             <button type="button" aria-label="Atalhos de teclado" title="Atalhos de teclado (?)" onClick={() => setHelp(true)}
               className="mono hidden size-10 place-items-center text-[16px] text-muted transition hover:text-ink md:grid">?</button>
-            <NavLink to="/settings" aria-label="Ajustes" title="Ajustes"
+            <NavLink to="/settings" aria-label="Configurações" title="Configurações"
               className={({ isActive }) => `grid size-10 place-items-center transition ${isActive ? 'text-ink' : 'text-muted hover:text-ink'}`}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
             </NavLink>

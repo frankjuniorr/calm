@@ -28,7 +28,7 @@ export default function Wishlist({ onAdd }: { onAdd: (discogsId: number) => void
     return (
       <div className="hatch border border-dashed border-line p-12 text-center text-muted">
         <p>{(error as Error).message}</p>
-        <p className="mt-2 text-[13px]">Configure em <Link className="link" to="/settings">Ajustes → Integrações</Link>.</p>
+        <p className="mt-2 text-[13px]">Configure em <Link className="link" to="/settings">Configurações → Integrações</Link>.</p>
       </div>
     )
   }

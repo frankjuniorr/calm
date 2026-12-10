@@ -83,4 +83,6 @@ var (
 	BrasilAPI = New(time.Second, 3)
 	// Open Library covers: 100 ISBN lookups per 5 min per IP = one every 3s.
 	OpenLibraryCovers = New(3*time.Second, 3)
+	// Spotify does not publish its limits; 2 requests/s is a conservative pace.
+	Spotify = New(500*time.Millisecond, 3)
 )
