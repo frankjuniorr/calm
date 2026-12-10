@@ -48,6 +48,8 @@ browser ──► calm-web (nginx, :8080, non-root)
 | `CALM_API_UPSTREAM` | web | `http://api:8080` |
 | `NGINX_RESOLVER` | web | `127.0.0.11` |
 | `CALM_PORT` | docker compose | `8088` (host port → web `8080`) |
+| `CALM_SYNC_HOST` | `just dev-sync` | empty (ssh host of the deployed instance) |
+| `CALM_SYNC_DIR` | `just dev-sync` | `/opt/stacks/calm` (expects `backup/calm-*.db` and `data/media`) |
 | `CALM_API_URL` | cli, vite dev proxy | `http://localhost:8088` (cli) / `http://localhost:8080` (vite) |
 
 ## Pick lists and registries (no values in code)
@@ -89,6 +91,8 @@ Never add value lists (or real names) to the code: keep personal seed files outs
 just up | down          # docker compose (web on http://localhost:${CALM_PORT:-8088})
 just dev-api            # API on :8080, data in ./data (loads .env if present)
 just dev-web            # Vite dev server, proxies /api /media /healthz to CALM_API_URL
+just dev-sync           # replace the local volume with a copy of a deployed instance (CALM_SYNC_HOST)
+just dev-clean          # docker compose down + delete the local data volume
 just build-cli          # ./bin/calm
 just test               # go test -race -cover (api, cli)
 just lint               # go vet + golangci-lint (api, cli) + oxlint + tsc (web)
