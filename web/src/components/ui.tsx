@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Item } from '../lib/api'
 import { CLOTH, PULP, first, hash, list, parseComic } from '../lib/data'
+import { Who, type Registry } from './Who'
 
 /** Numbered editorial section header: fio + "01  Título ............ aside". */
 export function SectionHead({ n, title, aside, className = '', cond }: { n?: string; title: React.ReactNode; aside?: React.ReactNode; className?: string; cond?: boolean }) {
@@ -43,17 +44,18 @@ export function Ficha({ rows, labelWidth = 130, dashed, boxed }: { rows: [string
 }
 
 /** Horizontal bars drawn with plain divs (label · bar · value). */
-export function Bars({ data, max, color = 'var(--accent)', labelWidth = 150, format = String, onPick, track = true }: {
+export function Bars({ data, max, color = 'var(--accent)', labelWidth = 150, format = String, onPick, track = true , registry}: {
   data: { label: string; value: number; extra?: string }[]; max?: number; color?: string; labelWidth?: number
   format?: (n: number) => string; onPick?: (label: string) => void; track?: boolean
+  registry?: Registry // labels are registered names: show their photo
 }) {
   const top = max ?? Math.max(1, ...data.map((d) => d.value))
   return (
     <ul className="space-y-2">
       {data.map((d) => (
         <li key={d.label} className="grid items-center gap-3 text-[13px]" style={{ gridTemplateColumns: `${labelWidth}px minmax(0,1fr) auto` }}>
-          {onPick ? <button className="truncate text-left hover:text-accent" onClick={() => onPick(d.label)} title={d.label}>{d.label}</button>
-            : <span className="truncate" title={d.label}>{d.label}</span>}
+          {onPick ? <button className="truncate text-left hover:text-accent" onClick={() => onPick(d.label)} title={d.label}>{registry ? <Who kind={registry} name={d.label} size={20} /> : d.label}</button>
+            : <span className="truncate" title={d.label}>{registry ? <Who kind={registry} name={d.label} size={20} /> : d.label}</span>}
           <span className={`block h-[6px] ${track ? 'bg-surface-2' : ''}`}><span className="block h-full" style={{ width: `${(d.value / top) * 100}%`, background: color }} /></span>
           <span className="mono w-14 text-right text-[11px] text-muted">{d.extra ?? format(d.value)}</span>
         </li>

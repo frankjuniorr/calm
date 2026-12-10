@@ -10,7 +10,7 @@ export default function Modal({ title, eyebrow, onClose, children, wide }: { tit
   }, [onClose])
   return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`rise relative my-8 w-full border border-line bg-surface shadow-[0_30px_60px_-20px_rgba(0,0,0,.8)] ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
+      <div role="dialog" aria-modal aria-label={title} className={`rise relative my-8 w-full border border-line bg-surface shadow-[0_30px_60px_-20px_rgba(0,0,0,.8)] ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
         <div className="flex items-start justify-between gap-4 border-b border-line px-7 pb-5 pt-6">
           <div className="min-w-0">
             {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}

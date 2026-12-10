@@ -4,6 +4,7 @@ import type { Collection, Item } from '../lib/api'
 import { list, money, useAll, useRegistry } from '../lib/data'
 import { Empty, Img, Loading } from '../components/ui'
 import { ViewSwitch } from './Items'
+import { Who, WhoList } from '../components/Who'
 
 function shuffle<T>(xs: T[], seed: number): T[] {
   const a = [...xs]
@@ -87,12 +88,12 @@ export default function Crate({ schema }: { schema: Collection }) {
           <div>
             <div className="eyebrow">Na sua mão</div>
             <div className="serif mt-4 text-[clamp(40px,4vw,56px)] leading-[.95]">{cur.data.title}</div>
-            <div className="mt-2.5 text-[18px] text-muted">{list(cur.data.artists).join(', ')}</div>
+            <div className="mt-2.5 text-[18px] text-muted"><WhoList kind="artists" names={list(cur.data.artists)} size={26} /></div>
             <dl className="mt-8 grid grid-cols-[120px_minmax(0,1fr)] gap-x-4 gap-y-3 border-t border-line pt-5 text-[14px]">
               {([['Registro', reg.get(cur.id) ? `Nº ${reg.get(cur.id)}` : '—', true], ['Ano', cur.data.release_year], ['Selo', cur.data.label], ['Gênero', list(cur.data.genres).join(', ')],
                 ['Procedência', cur.data.store], ['Valor', typeof cur.data.price === 'number' ? (cur.data.price ? money(cur.data.price) : 'presente') : '', true]] as [string, unknown, boolean?][]).map(([k, v, m]) => (
                 <div key={k} className="contents">
-                  <dt className="label text-[10px] leading-6">{k}</dt><dd className={`m-0 ${m ? 'mono' : ''}`}>{v ? String(v) : '—'}</dd>
+                  <dt className="label text-[10px] leading-6">{k}</dt><dd className={`m-0 ${m ? 'mono' : ''}`}>{!v ? '—' : k === 'Selo' || k === 'Procedência' ? <Who kind={k === 'Selo' ? 'labels' : 'stores'} name={String(v)} /> : String(v)}</dd>
                 </div>
               ))}
             </dl>

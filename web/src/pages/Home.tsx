@@ -6,6 +6,7 @@ import { api, type Item } from '../lib/api'
 import { meta } from '../lib/meta'
 import { CLOTH, buildSeries, dateShort, first, hash, list, money, monthYear, num, useAll, useRegistry } from '../lib/data'
 import { ComicCover, Img, SectionHead, Sleeve } from '../components/ui'
+import { Dots, Who, WhoList } from '../components/Who'
 
 const KIND: Record<string, string> = { vinyl: 'Disco', book: 'Livro', comic: 'Quadrinho', electronic: 'Eletrônico' }
 const pick = <T,>(xs: T[], seed: number) => (xs.length ? xs[seed % xs.length] : undefined)
@@ -151,7 +152,7 @@ export default function Home() {
                 </div>
                 <div className="min-w-0">
                   <div className="serif truncate text-[24px] leading-tight transition group-hover:translate-x-1">{it.data.title}</div>
-                  <div className="truncate text-[13px] text-muted">{list(it.data.artists ?? it.data.authors ?? it.data.brand).join(', ')}</div>
+                  <div className="truncate text-[13px] text-muted">{it.data.artists ? <WhoList kind="artists" names={list(it.data.artists)} /> : it.data.authors ? <WhoList kind="authors" names={list(it.data.authors)} /> : list(it.data.brand).join(', ')}</div>
                 </div>
                 <span className="label hidden sm:block" style={{ color: meta[it.collection]?.accent }}>{KIND[it.collection]}</span>
                 <span className="mono text-right text-[12px] text-muted">{dateShort(it.data.purchase_date)}</span>
@@ -167,11 +168,11 @@ export default function Home() {
                 <Sleeve item={lucky} />
                 <div className="min-w-0">
                   <div className="serif text-[30px] leading-none">{lucky.data.title}</div>
-                  <div className="mt-1 text-[14px] text-muted">{list(lucky.data.artists).join(', ')}</div>
+                  <div className="mt-1 text-[14px] text-muted"><WhoList kind="artists" names={list(lucky.data.artists)} size={22} /></div>
                   <div className="mono mt-4 space-y-1 text-[11px] text-muted">
-                    <div>{[lucky.data.release_year, lucky.data.label].filter(Boolean).join(' · ')}</div>
+                    <div><Dots parts={[lucky.data.release_year as number, lucky.data.label && <Who kind="labels" name={String(lucky.data.label)} size={16} />]} /></div>
                     <div>{list(lucky.data.genres).join(' · ')}</div>
-                    <div>{lucky.data.store}</div>
+                    <div>{lucky.data.store && <Who kind="stores" name={String(lucky.data.store)} size={16} />}</div>
                   </div>
                 </div>
               </Link>
@@ -185,7 +186,7 @@ export default function Home() {
             <div className="border border-line p-6" data-collection="book" style={{ background: 'transparent' }}>
               <div className="eyebrow" style={{ color: '#A8A193' }}>Na estante, sem ler</div>
               <p className="serif mt-4 text-[26px] leading-tight">
-                {unread.length} livros esperando. Talvez <em>{nextRead.data.title}</em>{first(nextRead.data.authors) && `, de ${first(nextRead.data.authors)}`}?
+                {unread.length} livros esperando. Talvez <em>{nextRead.data.title}</em>{first(nextRead.data.authors) && <>, de <Who kind="authors" name={first(nextRead.data.authors)} size={22} /></>}?
               </p>
               <Link to={`/c/book/item/${nextRead.id}`} className="link mt-5 inline-block" style={{ color: '#A8A193' }}>Abrir a ficha →</Link>
             </div>

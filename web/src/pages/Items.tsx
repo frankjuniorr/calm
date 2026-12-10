@@ -6,7 +6,9 @@ import { noun } from '../lib/meta'
 import { findTrack } from '../lib/tracks'
 import { api, type Collection, type Item, type Stats } from '../lib/api'
 import { dateShort, first, list, money, useRegistry } from '../lib/data'
+import Dropdown from '../components/Dropdown'
 import { BookCover, ComicCover, DeviceImg, Empty, Img, Loading, Sleeve } from '../components/ui'
+import { Dots, Who, WhoList, registryOf } from '../components/Who'
 
 export function show(v: unknown, type?: string): string {
   if (v == null || v === '') return ''
@@ -68,7 +70,7 @@ function Card({ it, schema, no, q }: { it: Item; schema: Collection; no?: number
           <div className="cond line-clamp-3 text-[19px] font-semibold uppercase leading-[1.05]">{it.data.title}</div>
           <ReadStamp read={it.data.read} col={col} />
         </div>
-        <div className="mono mt-1.5 truncate text-[11px] text-muted">{[first(it.data.authors), it.data.year].filter(Boolean).join(' · ')}</div>
+        <div className="mono mt-1.5 truncate text-[11px] text-muted"><Dots parts={[first(it.data.authors) && <Who kind="authors" name={first(it.data.authors)} size={16} />, it.data.year as number]} /></div>
       </Link>
     )
   }
@@ -80,7 +82,7 @@ function Card({ it, schema, no, q }: { it: Item; schema: Collection; no?: number
           <div className="serif line-clamp-2 text-[19px] leading-[1.1]">{it.data.title}</div>
           {it.data.read === true && <span className="mono mt-1 shrink-0 text-[10px] uppercase tracking-[.1em] text-accent">lido</span>}
         </div>
-        <div className="mt-1 truncate text-[12px] text-muted">{list(it.data.authors).join(', ')}</div>
+        <div className="mt-1 truncate text-[12px] text-muted"><WhoList kind="authors" names={list(it.data.authors)} size={16} /></div>
         <div className="meta mt-1 truncate">{[it.data.year, it.data.publisher].filter(Boolean).join(' · ')}</div>
       </Link>
     )
@@ -108,8 +110,8 @@ function Card({ it, schema, no, q }: { it: Item; schema: Collection; no?: number
         <div className="serif line-clamp-2 text-[19px] leading-[1.1]">{it.data.title}</div>
         <span className="mono mt-1 shrink-0 text-[10px] text-faint">{no ?? ''}</span>
       </div>
-      <div className="mt-0.5 truncate text-[12px] text-muted">{show(it.data[schema.primary])}</div>
-      <div className="meta mt-1 truncate">{[it.data.release_year ?? it.data.year, it.data.label ?? it.data.publisher].filter(Boolean).join(' · ')}</div>
+      <div className="mt-0.5 truncate text-[12px] text-muted">{registryOf(schema.primary) ? <WhoList kind={registryOf(schema.primary)!} names={list(it.data[schema.primary])} size={16} /> : show(it.data[schema.primary])}</div>
+      <div className="meta mt-1 truncate"><Dots parts={[(it.data.release_year ?? it.data.year) as number, it.data.label ? <Who kind="labels" name={String(it.data.label)} size={14} /> : it.data.publisher as string]} /></div>
       {track && <div className="mono mt-1 truncate text-[11px] text-accent" title={track}>♪ {track}</div>}
     </Link>
   )
@@ -130,13 +132,13 @@ function columns(col: string): Col[] {
       : <span className={col === 'comic' ? 'cond text-[17px] font-semibold uppercase' : 'serif text-[18px]'}>{it.data.title}</span> }
   const no: Col = { key: 'no', label: col === 'electronic' ? 'Reg.' : 'Nº', cell: (_, n) => <span className="mono text-[11px] text-faint">{col === 'electronic' ? regE(n) : n ?? ''}</span> }
   const pic: Col = { key: 'pic', label: '', cell: (it) => thumb(it, col === 'vinyl' || col === 'electronic') }
-  const txt = (key: string, label: string, opts: Partial<Col> = {}): Col => ({ key, label, sort: key, cell: (it) => <span className="text-muted">{list(it.data[key]).join(', ') || '—'}</span>, ...opts })
+  const txt = (key: string, label: string, opts: Partial<Col> = {}): Col => ({ key, label, sort: key, cell: (it) => <span className="text-muted">{registryOf(key) && list(it.data[key]).length ? <WhoList kind={registryOf(key)!} names={list(it.data[key])} size={22} /> : list(it.data[key]).join(', ') || '—'}</span>, ...opts })
   const mono = (key: string, label: string): Col => ({ key, label, sort: key, cell: (it) => <span className="mono text-[12px]">{show(it.data[key]) || '—'}</span> })
   const read: Col = { key: 'read', label: 'Leitura', sort: 'read', cell: (it) => <span className={`mono text-[11px] uppercase tracking-[.08em] ${it.data.read ? 'text-accent' : 'text-faint'}`}>{it.data.read ? (col === 'comic' ? 'lida' : 'lido') : col === 'comic' ? 'na pilha' : 'quero ler'}</span> }
   switch (col) {
     case 'vinyl': return [no, pic, title, txt('artists', 'Artista'), mono('release_year', 'Ano'),
       { key: 'pressing_year', label: 'Prensagem', sort: 'pressing_year', cell: (it) => <span className="mono whitespace-nowrap text-[12px]">{show(it.data.pressing_year) || '—'} <span title={it.data.first_pressing ? '1ª prensagem' : 'reedição'} className={`ml-1 inline-block size-[7px] rounded-full align-middle ${it.data.first_pressing ? 'bg-accent' : 'border border-faint'}`} /></span> },
-      txt('label', 'Selo', { cell: (it) => <span>{it.data.label || '—'}</span> }), txt('genres', 'Gênero', { cell: (it) => <span>{first(it.data.genres) || '—'}</span> }),
+      txt('label', 'Selo', { cell: (it) => <span>{it.data.label ? <Who kind="labels" name={String(it.data.label)} size={22} /> : '—'}</span> }), txt('genres', 'Gênero', { cell: (it) => <span>{first(it.data.genres) || '—'}</span> }),
       txt('format', 'Formato'), txt('store', 'Procedência'),
       { key: 'price', label: 'Valor', sort: 'price', className: 'text-right', cell: (it) => <span className="mono whitespace-nowrap text-[12px]">{price(it)}</span> }]
     case 'book': return [no, pic, title, txt('authors', 'Autoria'), mono('year', 'Ano'), txt('publisher', 'Editora'), txt('tags', 'Tags', { cell: (it) => <span className="text-muted">{first(it.data.tags) || '—'}</span> }), mono('pages', 'Págs.'), read]
@@ -232,7 +234,6 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
   const toggleSort = (key: string) => set('sort', sort === key ? '-' + key : key)
   const chipField = CHIPS[col]
   const chipValue = chipField ? sp.get('f.' + chipField) ?? '' : ''
-  const sel = 'mono h-8 appearance-none cursor-pointer border border-line bg-transparent px-2 text-[12px] text-ink outline-none hover:border-muted focus:border-accent'
 
   return (
     <div>
@@ -250,43 +251,40 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
       <div className="mb-8 flex flex-wrap items-center gap-3 border-b border-line pb-5">
         <label className="flex min-w-60 flex-1 items-center gap-2 border-b border-muted pb-1 md:max-w-[260px] md:flex-none">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="text-muted" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-          <input className="min-w-0 flex-1 bg-transparent py-1 text-[13px] outline-none placeholder:text-faint" aria-label="Buscar"
+          <input data-shortcut="filter" onClick={(e) => e.currentTarget.focus()} className="min-w-0 flex-1 bg-transparent py-1 text-[13px] outline-none placeholder:text-faint" aria-label="Buscar"
             placeholder={col === 'vinyl' ? 'Álbum, artista, selo, faixa…' : col === 'electronic' ? 'Modelo, marca, série…' : 'Título, autor, editora…'} value={q} onChange={(e) => set('q', e.target.value)} />
         </label>
         {filterFields.map((f) => {
           const opts = f.type === 'bool' ? ['Sim', 'Não'] : options(f.key)
           if (opts.length === 0) return null
           return (
-            <select key={f.key} className={sel} value={sp.get('f.' + f.key) ?? ''} aria-label={f.label}
-              onChange={(e) => set('f.' + f.key, f.type === 'bool' && e.target.value ? String(e.target.value === 'Sim') : e.target.value)}>
-              <option value="">{f.label} ▾</option>
-              {opts.map((o) => <option key={o} value={f.type === 'bool' ? String(o === 'Sim') : o}>{o}</option>)}
-            </select>
+            <Dropdown key={f.key} label={f.label} value={sp.get('f.' + f.key) ?? ''}
+              onChange={(v) => set('f.' + f.key, v)}
+              options={opts.map((o) => ({ value: f.type === 'bool' ? String(o === 'Sim') : o, label: o }))}
+              registry={registryOf(f.key)} />
           )
         })}
-        <select className={sel} value={cover} onChange={(e) => set('cover', e.target.value)} aria-label="Capa">
-          <option value="">{col === 'electronic' ? 'Foto' : 'Capa'} ▾</option><option value="0">Sem imagem</option><option value="1">Com imagem</option>
-        </select>
+        <Dropdown label={col === 'electronic' ? 'Foto' : 'Capa'} value={cover} onChange={(v) => set('cover', v)}
+          options={[{ value: '0', label: 'Sem imagem' }, { value: '1', label: 'Com imagem' }]} />
         {isVinyl && (
           <>
-            <select className={sel} value={pending} onChange={(e) => set('pending', e.target.value)} aria-label="Situação">
-              <option value="">Situação ▾</option><option value="0">Na coleção</option><option value="1">A caminho</option>
-            </select>
-            <select className={sel} value={gift} onChange={(e) => set('gift', e.target.value)} aria-label="Presente">
-              <option value="">Presente ▾</option><option value="1">Só presentes</option><option value="0">Comprados</option>
-            </select>
+            <Dropdown label="Situação" value={pending} onChange={(v) => set('pending', v)}
+              options={[{ value: '0', label: 'Na coleção' }, { value: '1', label: 'A caminho' }]} />
+            <Dropdown label="Presente" value={gift} onChange={(v) => set('gift', v)}
+              options={[{ value: '1', label: 'Só presentes' }, { value: '0', label: 'Comprados' }]} />
           </>
         )}
         <div className="ml-auto flex items-center gap-4">
           <ViewSwitch col={col} />
-          <select className="mono appearance-none cursor-pointer bg-transparent text-[12px] text-muted outline-none hover:text-ink" value={sort} onChange={(e) => set('sort', e.target.value)} aria-label="Ordenar">
-            <option value="-created_at">Mais recentes ▾</option>
-            <option value="created_at">Mais antigos ▾</option>
-            {schema.fields.filter((f) => !f.hidden && f.type !== 'longtext' && f.type !== 'url').flatMap((f) => [
-              <option key={f.key} value={f.key}>{f.label} ↑</option>,
-              <option key={'-' + f.key} value={'-' + f.key}>{f.label} ↓</option>,
-            ])}
-          </select>
+          <Dropdown variant="plain" label="Ordenar" value={sort} onChange={(v) => set('sort', v)}
+            options={[
+              { value: '-created_at', label: 'Mais recentes' },
+              { value: 'created_at', label: 'Mais antigos' },
+              ...schema.fields.filter((f) => !f.hidden && f.type !== 'longtext' && f.type !== 'url').flatMap((f) => [
+                { value: f.key, label: `${f.label} ↑` },
+                { value: '-' + f.key, label: `${f.label} ↓` },
+              ]),
+            ]} />
         </div>
       </div>
 

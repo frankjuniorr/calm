@@ -6,6 +6,7 @@ import type { Collection, Item, Stats } from '../lib/api'
 import { list, money, num, useAll, useRegistry } from '../lib/data'
 import { Bars, Empty, Loading, SectionHead, Sleeve } from '../components/ui'
 import { isPending } from './Items'
+import { Dots, Who, WhoList } from '../components/Who'
 
 const byRecent = (a: Item, b: Item) => String(b.data.purchase_date || '9999').localeCompare(String(a.data.purchase_date || '9999')) || b.created_at.localeCompare(a.created_at)
 
@@ -14,8 +15,8 @@ function Record({ it, no, big }: { it: Item; no?: number; big?: boolean }) {
     <Link to={`/c/vinyl/item/${it.id}`} className="group block">
       <Sleeve item={it} full={big} className="shadow-[0_18px_30px_-18px_rgba(0,0,0,.9)] transition duration-300 group-hover:-translate-y-1" />
       <div className={`serif mt-3 leading-tight ${big ? 'text-[30px]' : 'text-[19px]'}`}>{it.data.title}</div>
-      <div className="text-[12px] text-muted">{list(it.data.artists).join(', ')}</div>
-      <div className="meta mt-1">{[it.data.release_year, it.data.label].filter(Boolean).join(' · ')}{no ? `  ·  Nº ${no}` : ''}</div>
+      <div className="text-[12px] text-muted"><WhoList kind="artists" names={list(it.data.artists)} /></div>
+      <div className="meta mt-1"><Dots parts={[it.data.release_year as number, it.data.label && <Who kind="labels" name={String(it.data.label)} size={14} />, no && `Nº ${no}`]} /></div>
     </Link>
   )
 }
@@ -62,7 +63,7 @@ export default function VinylHome({ schema, stats, onNew }: { schema: Collection
               <Sleeve item={p} className="w-10 shrink-0" />
               <Link to={`/c/vinyl/item/${p.id}`} className="min-w-0 flex-1">
                 <div className="eyebrow text-[10px]">A caminho</div>
-                <div className="truncate"><span className="serif text-[18px]">{p.data.title}</span> <span className="text-[12px] text-muted">{list(p.data.artists).join(', ')}{p.data.store ? ` · ${p.data.store}` : ''}{p.data.price === 0 ? ' · presente' : ''}</span></div>
+                <div className="truncate"><span className="serif text-[18px]">{p.data.title}</span> <span className="text-[12px] text-muted"><Dots parts={[<WhoList key="a" kind="artists" names={list(p.data.artists)} />, p.data.store && <Who key="s" kind="stores" name={String(p.data.store)} />, p.data.price === 0 && 'presente']} /></span></div>
               </Link>
               <button className="link hidden sm:inline" disabled={receive.isPending} onClick={() => receive.mutate(p)}
                 title="Define a data de cadastro como hoje">{receive.isPending && receive.variables?.id === p.id ? 'Salvando…' : 'Marcar como recebido →'}</button>
@@ -79,10 +80,10 @@ export default function VinylHome({ schema, stats, onNew }: { schema: Collection
             <div className="md:col-span-8">
               <div className="meta">Nº {reg.get(lucky.id)}</div>
               <div className="serif mt-3 text-[clamp(40px,5vw,64px)] leading-[.95]">{lucky.data.title}</div>
-              <div className="mt-2 text-[18px] text-muted">{list(lucky.data.artists).join(', ')}</div>
+              <div className="mt-2 text-[18px] text-muted"><WhoList kind="artists" names={list(lucky.data.artists)} size={26} /></div>
               <dl className="mt-8 grid grid-cols-2 gap-6 border-t border-line pt-5 sm:grid-cols-4">
                 {[['Lançamento', lucky.data.release_year], ['Selo', lucky.data.label], ['Gênero', list(lucky.data.genres)[0]], ['Onde comprei', lucky.data.store]].map(([k, v]) => (
-                  <div key={String(k)}><dt className="text-[11px] text-faint">{k}</dt><dd className="mono m-0 mt-1 text-[13px]">{v ? String(v) : '—'}</dd></div>
+                  <div key={String(k)}><dt className="text-[11px] text-faint">{k}</dt><dd className="mono m-0 mt-1 text-[13px]">{!v ? '—' : k === 'Selo' || k === 'Onde comprei' ? <Who kind={k === 'Selo' ? 'labels' : 'stores'} name={String(v)} /> : String(v)}</dd></div>
                 ))}
               </dl>
               <div className="mt-8 flex gap-3">
@@ -103,7 +104,7 @@ export default function VinylHome({ schema, stats, onNew }: { schema: Collection
               <li key={a.label}>
                 <Link to={`/c/vinyl/gallery?f.artists=${encodeURIComponent(a.label)}`} className="flex items-baseline gap-4 border-b border-line py-2.5 hover:text-accent">
                   <span className="meta w-5">{String(i + 1).padStart(2, '0')}</span>
-                  <span className="serif flex-1 truncate text-[20px]">{a.label}</span>
+                  <span className="serif flex-1 truncate text-[20px]"><Who kind="artists" name={a.label} size={26} /></span>
                   <span className="mono text-[12px] text-muted">{a.count}</span>
                 </Link>
               </li>

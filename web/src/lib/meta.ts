@@ -23,7 +23,7 @@ export const meta: Record<string, Meta> = {
     tabs: [
       { key: 'home', label: 'Início' }, { key: 'dashboard', label: 'Dashboard' }, { key: 'gallery', label: 'Galeria' },
       { key: 'crate', label: 'Caixotes' }, { key: 'catalog', label: 'Catálogo' }, { key: 'wishlist', label: 'Lista de desejos' },
-      { key: 'stores', label: 'Lojas' }, { key: 'labels', label: 'Selos' }, { key: 'artists', label: 'Artistas' }, { key: 'genres', label: 'Gêneros' }, { key: 'lists', label: 'Listas' },
+      { key: 'stores', label: 'Lojas' }, { key: 'labels', label: 'Selos' }, { key: 'artists', label: 'Artistas' }, { key: 'genres', label: 'Gêneros' }, { key: 'lists', label: 'Outras listas' },
     ],
   },
   book: {
@@ -33,7 +33,7 @@ export const meta: Record<string, Meta> = {
     tabs: [
       { key: 'shelf', label: 'Estante' }, { key: 'dashboard', label: 'Dashboard' }, { key: 'gallery', label: 'Galeria' },
       { key: 'catalog', label: 'Catálogo' }, { key: 'authors', label: 'Autores' }, { key: 'tags', label: 'Tags' },
-      { key: 'types', label: 'Tipos' }, { key: 'publisher', label: 'Editoras' }, { key: 'lists', label: 'Listas' },
+      { key: 'types', label: 'Tipos' }, { key: 'publisher', label: 'Editoras' }, { key: 'lists', label: 'Outras listas' },
     ],
   },
   comic: {
@@ -43,7 +43,7 @@ export const meta: Record<string, Meta> = {
     tabs: [
       { key: 'gallery', label: 'Capas' }, { key: 'dashboard', label: 'Dashboard' }, { key: 'series', label: 'Séries' },
       { key: 'catalog', label: 'Catálogo' }, { key: 'tags', label: 'Tags' }, { key: 'universe', label: 'Universos' },
-      { key: 'publisher', label: 'Editoras' }, { key: 'lists', label: 'Listas' },
+      { key: 'publisher', label: 'Editoras' }, { key: 'lists', label: 'Outras listas' },
     ],
   },
   electronic: {
@@ -52,7 +52,7 @@ export const meta: Record<string, Meta> = {
     noun: ['item', 'itens'], newLabel: 'Registrar equipamento', home: 'catalog',
     tabs: [
       { key: 'catalog', label: 'Registro' }, { key: 'dashboard', label: 'Dashboard' }, { key: 'gallery', label: 'Fotos' },
-      { key: 'brand', label: 'Marcas' }, { key: 'type', label: 'Tipos' }, { key: 'category', label: 'Categorias' }, { key: 'lists', label: 'Listas' },
+      { key: 'brand', label: 'Marcas' }, { key: 'type', label: 'Tipos' }, { key: 'category', label: 'Categorias' }, { key: 'lists', label: 'Outras listas' },
     ],
   },
 }

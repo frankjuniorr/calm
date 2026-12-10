@@ -9,6 +9,7 @@ import CollectionPage from './pages/Collection'
 import ItemPage from './pages/ItemPage'
 import Settings from './pages/Settings'
 import SearchPage from './pages/Search'
+import Shortcuts from './components/Shortcuts'
 
 const ORDER = ['vinyl', 'book', 'comic', 'electronic']
 
@@ -33,7 +34,7 @@ function GlobalSearch() {
     <form role="search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) nav(`/search?q=${encodeURIComponent(q.trim())}`) }}
       className="flex min-w-0 items-center gap-2.5 border border-line px-3 py-2 transition focus-within:border-muted lg:w-64">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-muted" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-      <input ref={ref} type="search" aria-label="Buscar no arquivo" placeholder="Buscar em tudo" value={q} onChange={(e) => setQ(e.target.value)}
+      <input ref={ref} data-shortcut="search" onClick={(e) => e.currentTarget.focus()} type="search" aria-label="Buscar no arquivo" placeholder="Buscar em tudo" value={q} onChange={(e) => setQ(e.target.value)}
         className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-faint" />
       <kbd className="mono hidden border border-line px-1.5 text-[10px] text-faint sm:inline">⌘K</kbd>
     </form>
@@ -43,6 +44,7 @@ function GlobalSearch() {
 export default function App() {
   const { data: cols } = useQuery({ queryKey: ['collections'], queryFn: api.collections })
   const { pathname } = useLocation()
+  const [help, setHelp] = useState(false)
   const scope = pathname.startsWith('/c/') ? pathname.split('/')[2] : undefined
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   useEffect(() => {
@@ -74,6 +76,8 @@ export default function App() {
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <GlobalSearch />
+            <button type="button" aria-label="Atalhos de teclado" title="Atalhos de teclado (?)" onClick={() => setHelp(true)}
+              className="mono hidden size-10 place-items-center text-[16px] text-muted transition hover:text-ink md:grid">?</button>
             <NavLink to="/settings" aria-label="Ajustes" title="Ajustes"
               className={({ isActive }) => `grid size-10 place-items-center transition ${isActive ? 'text-ink' : 'text-muted hover:text-ink'}`}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
@@ -81,6 +85,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      <Shortcuts open={help} setOpen={setHelp} />
       <main className="mx-auto max-w-[1360px] px-5 pb-24 pt-10 md:px-10 md:pt-14">
         <Routes>
           <Route path="/" element={<Home />} />

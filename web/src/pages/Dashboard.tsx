@@ -7,6 +7,7 @@ import { fmtDate, fmtMonth } from '../lib/format'
 import { buildSeries, list, moneyShort, num, useAll } from '../lib/data'
 import { Bars, Empty, Loading, StatStrip } from '../components/ui'
 import { Progress } from './Series'
+import { registryOf } from '../components/Who'
 
 const tip = {
   contentStyle: { background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 0, fontSize: 12, fontFamily: 'IBM Plex Mono, monospace' },
@@ -322,14 +323,14 @@ export default function Dashboard({ schema }: { schema: Collection }) {
             const field = x.key.split(':')[0]
             return (
               <Panel key={x.key} title={x.label.replace(/^Top \d+ · /, '')}>
-                <Bars data={x.data.map((p) => ({ label: p.label, value: p.count }))} labelWidth={150}
+                <Bars data={x.data.map((p) => ({ label: p.label, value: p.count }))} labelWidth={150} registry={registryOf(field)}
                   onPick={(v) => nav(`/c/${col}/gallery?f.${field}=${encodeURIComponent(v)}`)} />
               </Panel>
             )
           })}
           {money && decade && <Panel title="Lançamento por década"><Columns data={decade.data.map((p) => ({ label: p.label, value: p.count }))} label={(l) => l.replace(/^\d\d(\d0s)$/, '$1')} /></Panel>}
-          {s.by_store.length > 0 && !b('store:top') && <Panel title="Lojas · quantidade"><Bars data={s.by_store.map((p) => ({ label: p.label, value: p.count }))} labelWidth={150} /></Panel>}
-          {s.by_store.length > 0 && money && <Panel title="Lojas · valor gasto"><Bars data={[...s.by_store].sort((a, z) => (z.value ?? 0) - (a.value ?? 0)).slice(0, 10).map((p) => ({ label: p.label, value: p.value ?? 0 }))} format={(n) => moneyShort(n)} labelWidth={130} /></Panel>}
+          {s.by_store.length > 0 && !b('store:top') && <Panel title="Lojas · quantidade"><Bars data={s.by_store.map((p) => ({ label: p.label, value: p.count }))} labelWidth={150} registry="stores" /></Panel>}
+          {s.by_store.length > 0 && money && <Panel title="Lojas · valor gasto"><Bars data={[...s.by_store].sort((a, z) => (z.value ?? 0) - (a.value ?? 0)).slice(0, 10).map((p) => ({ label: p.label, value: p.value ?? 0 }))} format={(n) => moneyShort(n)} labelWidth={130} registry="stores" /></Panel>}
         </div>
       )}
 

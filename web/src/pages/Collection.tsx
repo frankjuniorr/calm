@@ -102,7 +102,7 @@ export default function CollectionPage() {
           </div>
           <p className="mono mt-3 whitespace-pre-wrap text-[12px] text-muted"><Facts schema={schema} stats={stats} /></p>
         </div>
-        <button className={isComic ? 'btn btn-ink cond px-5 text-[15px] font-extrabold uppercase tracking-wide' : 'btn btn-outline'} onClick={() => setDialog({})}>
+        <button data-shortcut="new" title="Atalho: n" className={isComic ? 'btn btn-ink cond px-5 text-[15px] font-extrabold uppercase tracking-wide' : 'btn btn-outline'} onClick={() => setDialog({})}>
           + {m.newLabel}
         </button>
       </header>

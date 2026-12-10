@@ -12,6 +12,7 @@ import Markdown from '../components/Markdown'
 import ItemDialog from '../components/ItemDialog'
 import { DeviceStatus, isGift, isPending, regE } from './Items'
 import { useToggleRead } from './Shelf'
+import { Dots, Who, WhoList } from '../components/Who'
 
 const today = () => new Date().toLocaleDateString('sv')
 
@@ -96,10 +97,10 @@ function Disco({ it, schema, onEdit }: { it: Item; schema: Collection; onEdit: (
         <div className="lg:col-span-6">
           <div className="flex items-start justify-between gap-4">
             <div className="eyebrow mt-3">Registro Nº {no ?? '—'}</div>
-            <button className="btn" onClick={onEdit}>Editar</button>
+            <button className="btn" data-shortcut="edit" onClick={onEdit}>Editar</button>
           </div>
           <h1 className="serif mt-4 text-[clamp(44px,5vw,68px)] font-normal leading-[.98]">{d.title}</h1>
-          <div className="mt-3 text-[20px] text-muted">{list(d.artists).join(', ')}</div>
+          <div className="mt-3 text-[20px] text-muted"><WhoList kind="artists" names={list(d.artists)} size={28} /></div>
           <div className="mt-6 flex flex-wrap gap-2">
             {isPending(it) && <span className="mono bg-accent px-2 py-1 text-[10px] uppercase tracking-[.1em] text-on-accent">◷ A caminho</span>}
             {isGift(it) && <span className="mono bg-paper px-2 py-1 text-[10px] uppercase tracking-[.1em] text-bg">Presente</span>}
@@ -108,15 +109,15 @@ function Disco({ it, schema, onEdit }: { it: Item; schema: Collection; onEdit: (
           </div>
           <div className="mt-8">
             <Ficha labelWidth={170} rows={[
-              ['Artista', list(d.artists).join(', ')],
+              ['Artista', list(d.artists).length > 0 && <WhoList kind="artists" names={list(d.artists)} />],
               ['Lançamento', d.release_year],
               ['Prensagem', d.pressing_year && `${d.pressing_year}${d.first_pressing ? ' · 1ª prensagem' : ' · reedição'}`],
-              ['Selo', d.label && `${d.label}${d.label_country ? ` · ${d.label_country}` : ''}`],
+              ['Selo', d.label && <Dots parts={[<Who key="l" kind="labels" name={String(d.label)} />, d.label_country && String(d.label_country)]} />],
               ['Edição', d.edition],
               ['Formato', d.format],
               ['País', d.country && `${flag(String(d.country))} ${d.country}`],
               ['Gêneros', g.join(', ')],
-              ['Procedência', d.store],
+              ['Procedência', d.store && <Who kind="stores" name={String(d.store)} />],
               ['Valor pago', typeof d.price === 'number' ? (d.price ? money(d.price) : 'presente') : ''],
               ['Cadastrado', dateShort(d.purchase_date) || 'a caminho'],
               ['Discogs', d.discogs_id && <a className="hover:text-accent" href={`https://www.discogs.com/release/${d.discogs_id}`} target="_blank" rel="noreferrer">release {d.discogs_id} · ver no Discogs ↗</a>],
@@ -140,7 +141,7 @@ function Disco({ it, schema, onEdit }: { it: Item; schema: Collection; onEdit: (
               <Link key={r.id} to={`/c/vinyl/item/${r.id}`} className="group">
                 <Sleeve item={r} className="transition group-hover:-translate-y-1" />
                 <div className="serif mt-2 truncate text-[17px]">{r.data.title}</div>
-                <div className="truncate text-[11px] text-muted">{list(r.data.artists).join(', ')}</div>
+                <div className="truncate text-[11px] text-muted"><WhoList kind="artists" names={list(r.data.artists)} size={16} /></div>
               </Link>
             ))}
           </div>
@@ -184,10 +185,10 @@ function Livro({ it, onEdit }: { it: Item; onEdit: () => void }) {
         <div className="lg:col-span-8">
           <div className="flex items-start justify-between gap-4">
             <div className="label text-[10px]">Private library · ficha editorial</div>
-            <button className="btn" onClick={onEdit}>Editar</button>
+            <button className="btn" data-shortcut="edit" onClick={onEdit}>Editar</button>
           </div>
           <h1 className="serif mt-3 max-w-[760px] text-[clamp(48px,6vw,80px)] font-normal leading-[.95]">{d.title}</h1>
-          <div className="serif mt-4 text-[24px] italic text-muted">{authors.join(', ')}</div>
+          <div className="serif mt-4 text-[24px] italic text-muted"><WhoList kind="authors" names={authors} size={28} /></div>
           <div className="mt-8 grid max-w-[520px] grid-cols-2 gap-2">
             <button className="btn min-h-11" style={readBtn(d.read !== true)} disabled={toggle.isPending} onClick={() => toggle.mutate({ it, read: false })}>Quero ler</button>
             <button className="btn min-h-11" style={readBtn(d.read === true)} disabled={toggle.isPending} onClick={() => toggle.mutate({ it, read: true })}>Lido</button>
@@ -195,7 +196,7 @@ function Livro({ it, onEdit }: { it: Item; onEdit: () => void }) {
           <div className="mt-10 grid gap-8 xl:grid-cols-12">
             <div className="xl:col-span-7">
               <Ficha labelWidth={170} rows={[
-                ['Título', d.title], ['Autoria', authors.join(', ')], ['País', d.country && `${flag(String(d.country))} ${d.country}`], ['Tipo', list(d.types).join(', ')],
+                ['Título', d.title], ['Autoria', authors.length > 0 && <WhoList kind="authors" names={authors} />], ['País', d.country && `${flag(String(d.country))} ${d.country}`], ['Tipo', list(d.types).join(', ')],
                 ['Tags', list(d.tags).join(', ')], ['Publicação original', d.year], ['Páginas', d.pages], ['Editora', d.publisher], ['ISBN', d.isbn && <span className="mono">{d.isbn}</span>],
                 ['Formato', d.format], ['Cadastrado', dateShort(d.purchase_date)],
               ]} />
@@ -207,7 +208,7 @@ function Livro({ it, onEdit }: { it: Item; onEdit: () => void }) {
               </div>
               <div className="label mt-6 text-[10px]">Notas de leitura</div>
               {typeof d.notes === 'string' && d.notes.trim() ? <div className="mt-2"><Markdown>{d.notes}</Markdown></div>
-                : <button onClick={onEdit} className="serif mt-2 text-left text-[18px] italic text-muted hover:text-ink">Escreva aqui quando começar.</button>}
+                : <button data-shortcut="edit" onClick={onEdit} className="serif mt-2 text-left text-[18px] italic text-muted hover:text-ink">Escreva aqui quando começar.</button>}
             </div>
           </div>
         </div>
@@ -258,17 +259,17 @@ function Edicao({ it, onEdit }: { it: Item; onEdit: () => void }) {
           </div>
           <h1 className="anton mis mt-4 text-[clamp(64px,9vw,120px)] font-normal uppercase leading-[.86] text-paper">{ref.series}</h1>
           {ref.subtitle && <div className="cond mt-2 text-[clamp(32px,4vw,52px)] font-extrabold uppercase leading-none">{ref.subtitle}</div>}
-          <div className="mono mt-3 text-[12px] text-muted">{[ref.volume != null && `Volume ${ref.volume}`, list(d.authors).join(', '), d.pages && `${d.pages} páginas`].filter(Boolean).join('  ·  ')}</div>
+          <div className="mono mt-3 text-[12px] text-muted"><Dots parts={[ref.volume != null && `Volume ${ref.volume}`, list(d.authors).length > 0 && <WhoList kind="authors" names={list(d.authors)} />, d.pages && `${d.pages} páginas`]} /></div>
           <div className="mt-7 flex gap-2">
             <button className="btn btn-ink cond min-h-11 px-5 text-[16px] font-semibold uppercase" disabled={toggle.isPending} onClick={() => toggle.mutate({ it, read: d.read !== true })}>
               {d.read === true ? 'Marcar como não lido' : 'Marcar como lido'}</button>
-            <button className="btn btn-outline cond min-h-11 px-5 text-[16px] font-semibold uppercase" onClick={onEdit}>Editar</button>
+            <button className="btn btn-outline cond min-h-11 px-5 text-[16px] font-semibold uppercase" data-shortcut="edit" onClick={onEdit}>Editar</button>
           </div>
           <div className="mt-8">
             <Ficha dashed labelWidth={170} rows={[
               ['Série', series ? <Link className="hover:text-accent" to={`/c/comic/series?s=${encodeURIComponent(series.name)}`}>{series.name}</Link> : ref.series],
               ['Volume', ref.volume != null && `${ref.volume}${series ? ` de ${series.max}` : ''}`], ['Título', ref.subtitle ?? d.title], ['Editora', d.publisher], ['Ano', d.year],
-              ['Páginas', d.pages], ['Roteiro', list(d.authors).join(', ')], ['País', d.country && `${flag(String(d.country))} ${d.country}`], ['Universo', d.universe],
+              ['Páginas', d.pages], ['Roteiro', list(d.authors).length > 0 && <WhoList kind="authors" names={list(d.authors)} />], ['País', d.country && `${flag(String(d.country))} ${d.country}`], ['Universo', d.universe],
               ['Tags', list(d.tags).join(', ')], ['Leitura', d.read === true ? 'Lido' : 'Na pilha'], ['Cadastrado', dateShort(d.purchase_date)],
             ]} />
           </div>
@@ -359,7 +360,7 @@ function Aparelho({ it, onEdit }: { it: Item; onEdit: () => void }) {
           <div className="mt-8">
             <Ficha boxed labelWidth={150} rows={[
               ['Fabricante', d.brand], ['Modelo', d.title], ['Tipo', d.type], ['Categoria', d.category], ['Nº de série', d.serial && <span className="mono">{d.serial}</span>],
-              ['Aquisição', dateShort(d.purchase_date)], ['Valor', typeof d.price === 'number' && money(d.price)], ['Loja', d.store],
+              ['Aquisição', dateShort(d.purchase_date)], ['Valor', typeof d.price === 'number' && money(d.price)], ['Loja', d.store && <Who kind="stores" name={String(d.store)} />],
               ['Garantia até', end && <>{dateShort(end)} {end < today() && <span className="meta ml-2">vencida</span>}</>],
               // oxlint-disable-next-line react/jsx-key -- tuple cell, not a list item; Ficha assigns keys
               ['Status', <span className="flex flex-wrap items-center gap-2"><DeviceStatus item={it} />{list(d.status).map((s) => <span key={s} className="mono text-[11px] text-muted">{s}</span>)}</span>],
@@ -374,7 +375,7 @@ function Aparelho({ it, onEdit }: { it: Item; onEdit: () => void }) {
             </div>
           )}
           <div className="mt-8 grid grid-cols-2 gap-2">
-            <button className="btn btn-ink min-h-11" onClick={onEdit}>Editar ficha</button>
+            <button className="btn btn-ink min-h-11" data-shortcut="edit" onClick={onEdit}>Editar ficha</button>
             {d.reference_link ? <a className="btn btn-outline min-h-11" href={String(d.reference_link)} target="_blank" rel="noreferrer">Página do fabricante ↗</a> : <span />}
           </div>
         </div>
