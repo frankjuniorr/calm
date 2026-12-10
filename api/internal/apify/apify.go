@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-var ErrNoToken = errors.New("token do Apify não configurado (Settings → Integrações)")
+var ErrNoToken = errors.New("token do Apify não configurado (Configurações → Integrações)")
 
 type Client struct {
 	Token string

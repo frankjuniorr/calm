@@ -69,7 +69,7 @@ browser ──► calm-web (nginx, :8080, non-root)
   remove if unused).
 - Bulk load: `GET /api/v1/registry/export` and `POST /api/v1/registry/import` (JSON below; import only
   adds missing entries, case-insensitive, never overwrites). CLI: `calm options export --out f.json`,
-  `calm options import f.json`, `calm options list <collection> <field>`. UI: Ajustes → Importar e exportar.
+  `calm options import f.json`, `calm options list <collection> <field>`. UI: Configurações → Importar e exportar.
 
 ```json
 {

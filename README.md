@@ -117,7 +117,7 @@ item salvo/importado registra os valores novos.
 ./bin/calm options list vinyl genres
 ```
 
-Também em **Ajustes → Importar e exportar → Listas e cadastros**. Formato:
+Também em **Configurações → Importar e exportar → Listas e cadastros**. Formato:
 
 ```json
 {

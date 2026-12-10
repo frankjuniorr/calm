@@ -199,7 +199,7 @@ export default function Dashboard({ schema }: { schema: Collection }) {
   const items = all?.items ?? []
   const series = useMemo(() => (col === 'comic' ? buildSeries(items) : []), [items, col])
   if (!s) return <Loading />
-  if (s.total === 0) return <Empty>Nenhum item ainda. Cadastre ou importe uma planilha em <Link className="link" to="/settings#transfer">Ajustes → Importar</Link>.</Empty>
+  if (s.total === 0) return <Empty>Nenhum item ainda. Cadastre ou importe uma planilha em <Link className="link" to="/settings#transfer">Configurações → Importar</Link>.</Empty>
 
   const money = s.priced > 0
   const b = (k: string) => s.breakdowns.find((x) => x.key === k)

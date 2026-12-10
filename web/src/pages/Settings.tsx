@@ -116,7 +116,7 @@ export default function Settings() {
   useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView() }, [hash])
   return (
     <div className="rise">
-      <h1 className="serif text-[clamp(56px,7vw,88px)] font-normal leading-none">Ajustes</h1>
+      <h1 className="serif text-[clamp(56px,7vw,88px)] font-normal leading-none">Configurações</h1>
       <SectionHead n="01" title="Integrações" className="mt-12" />
       <DiscogsCard /><ApifyCard />
       <div className="mt-16 grid gap-12 lg:grid-cols-12">

@@ -11,7 +11,7 @@ export const SHORTCUTS: { title: string; items: [keys: string[], what: string][]
     [['g', 'l'], 'Livros'],
     [['g', 'q'], 'Quadrinhos'],
     [['g', 'e'], 'Eletrônicos'],
-    [['g', 'a'], 'Ajustes'],
+    [['g', 'a'], 'Configurações'],
   ] },
   { title: 'Na coleção', items: [
     [['n'], 'Cadastrar disco, livro, quadrinho ou eletrônico'],
