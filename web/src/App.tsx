@@ -65,7 +65,6 @@ export default function App() {
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-x-10 gap-y-3 px-5 py-4 md:px-10">
           <Link to="/" aria-label="CALM — Início" className="flex items-center"><Logo /></Link>
           <nav aria-label="Coleções" className="order-3 -mx-1 flex w-full gap-x-7 overflow-x-auto px-1 lg:order-none lg:w-auto lg:flex-1">
-            <NavLink to="/" end className={({ isActive }) => item(isActive)}>Início</NavLink>
             {sorted.map((c) => (
               <NavLink key={c.key} to={`/c/${c.key}`} className={({ isActive }) => item(isActive) + ' whitespace-nowrap'}>
                 <span className="mr-2 self-center"><ColIcon col={c.key} size={16} /></span>
