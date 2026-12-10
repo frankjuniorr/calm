@@ -20,7 +20,7 @@ import (
 
 const (
 	spotifyIDKey     = "spotify_client_id"
-	spotifySecretKey = "spotify_client_secret"
+	spotifySecretKey = "spotify_client_secret" //nolint:gosec // G101: name of the settings row, not a secret
 	// found albums are verified again after this long, to notice the ones that left Spotify
 	spotifyStale = 90 * 24 * time.Hour
 )
@@ -265,8 +265,8 @@ func (s *Server) spotifyLinks(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		out[rec.id] = *l
-		switch {
-		case l.AlbumID == "":
+		switch l.AlbumID {
+		case "":
 			counts["missing"]++
 		default:
 			counts["found"]++

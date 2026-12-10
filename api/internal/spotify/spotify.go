@@ -156,12 +156,12 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 		if err != nil {
 			return fmt.Errorf("spotify: %w", err)
 		}
-		switch {
-		case resp.StatusCode == http.StatusOK:
+		switch resp.StatusCode {
+		case http.StatusOK:
 			return json.Unmarshal(body, out)
-		case resp.StatusCode == http.StatusNotFound:
+		case http.StatusNotFound:
 			return ErrNotFound
-		case resp.StatusCode == http.StatusTooManyRequests:
+		case http.StatusTooManyRequests:
 			if strings.Contains(string(body), "QUOTA_EXCEEDED") {
 				return ErrQuota // retrying does not help
 			}
