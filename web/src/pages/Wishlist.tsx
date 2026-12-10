@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Check, Loader2, Plus, Search, Trash2 } from 'lucide-react'
 import { api, discogs } from '../lib/api'
 import { useDialogs } from '../components/Dialogs'
+import { Dots, Who } from '../components/Who'
 
 export default function Wishlist({ onAdd }: { onAdd: (discogsId: number) => void }) {
   const qc = useQueryClient()
@@ -56,8 +57,8 @@ export default function Wishlist({ onAdd }: { onAdd: (discogsId: number) => void
                 <span className="stamp absolute right-2 top-3 bg-bg/60 text-accent">Procura-se</span>
               </div>
               <div className="serif mt-3 line-clamp-2 text-[19px] leading-[1.1]">{w.title}</div>
-              <div className="truncate text-[12px] text-muted">{w.artist}</div>
-              <div className="meta truncate">{[w.year || null, w.label].filter(Boolean).join(' · ')}</div>
+              <div className="truncate text-[12px] text-muted"><Who kind="artists" name={w.artist} size={16} /></div>
+              <div className="meta truncate"><Dots parts={[w.year || null, w.label && <Who kind="labels" name={w.label} size={14} />]} /></div>
               <a className="meta mt-1 hover:text-accent" href={`https://www.discogs.com/release/${w.id}`} target="_blank" rel="noreferrer">ver no Discogs ↗</a>
               <div className="mt-auto flex gap-2 pt-3">
                 {have ? <span className="mono flex flex-1 items-center gap-1 text-[11px] text-[#86cca4]"><Check size={13} /> Já na coleção</span>

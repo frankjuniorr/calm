@@ -27,6 +27,33 @@ up:
 down:
     docker compose down
 
+# replace the local volume with a copy of a deployed instance (CALM_SYNC_HOST = ssh host; one-way)
+dev-sync:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -f .env ] && { set -a; . ./.env; set +a; }
+    host="${CALM_SYNC_HOST:?set CALM_SYNC_HOST in .env (ssh host of the deployed instance)}"
+    dir="${CALM_SYNC_DIR:-/opt/stacks/calm}"
+    snap="$(mktemp -d)"   # may hold saved tokens: always removed on exit
+    trap 'rm -rf "$snap"' EXIT
+
+    # fetch everything first, so a failure leaves the local volume untouched
+    dump="$(ssh "$host" "ls -1 $dir/backup/calm-*.db | tail -n 1")"
+    echo "copying $dump and media from $host"
+    ssh "$host" "cat '$dump'" > "$snap/calm.db"
+    ssh "$host" "tar -C $dir/data -cf - media" | tar -C "$snap" -xf -
+
+    docker compose build
+    docker compose down --volumes
+    # extracting as the image user keeps the files owned by it
+    tar -C "$snap" -cf - calm.db media \
+      | docker compose run --rm --no-deps -T --entrypoint tar api -C /data -xf -
+    echo "done: 'just up' to start, 'just dev-clean' to remove the data"
+
+# remove the local containers AND the data volume
+dev-clean:
+    docker compose down --volumes
+
 # --- quality --------------------------------------------------------------
 
 # Go tests (race + coverage)

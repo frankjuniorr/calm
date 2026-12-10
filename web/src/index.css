@@ -40,6 +40,7 @@
 
 /* Midnight Archive */
 :root {
+  color-scheme: dark; /* native pickers, scrollbars and autofill follow the dark themes */
   --bg: #181817;
   --surface: #201f1d;
   --surface-2: #2a2926;
@@ -158,6 +159,22 @@ select.input option { background: var(--surface); color: var(--ink); }
 .link { color: var(--accent); font-family: var(--font-mono); font-size: 12px; }
 .link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
+/* dropdowns: one look for filters, sorting and the form pickers */
+.dd-trigger, .dd-plain { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.dd-trigger { height: 32px; padding: 0 8px 0 10px; border: 1px solid var(--line); background: transparent; color: var(--ink); transition: border-color .15s, background-color .15s; }
+.dd-trigger:hover { border-color: var(--muted); }
+.dd-trigger[aria-expanded="true"] { border-color: var(--accent); }
+.dd-trigger[data-active] { border-color: var(--accent); background: var(--accent-soft); }
+.dd-plain { color: var(--muted); }
+.dd-plain:hover, .dd-plain[aria-expanded="true"] { color: var(--ink); }
+.menu { position: absolute; z-index: 20; top: 100%; margin-top: 4px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 20px 40px -12px rgb(0 0 0 / .7); }
+.menu-list { max-height: min(320px, 50vh); overflow-y: auto; padding: 4px 0; }
+.menu-item { display: flex; width: 100%; min-height: 32px; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 12px; text-align: left; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); }
+.menu-item:focus-visible { box-shadow: inset 2px 0 0 var(--accent); }
+.menu-item[aria-selected="true"] { color: var(--accent); }
+.menu-item:disabled { opacity: .4; cursor: default; }
+
 .chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px;
   border: 1px solid var(--line); font-size: 13px; color: var(--ink); background: transparent; cursor: pointer; white-space: nowrap;
@@ -205,6 +222,9 @@ select.input option { background: var(--surface); color: var(--ink); }
 .prose-calm code { font-family: var(--font-mono); font-size: .9em; }
 
 }
+
+/* outside the layer so it beats the global focus ring: menus mark focus with fill or underline */
+.menu input:focus-visible, .menu-item:focus-visible { outline: none; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise .35s ease both; }

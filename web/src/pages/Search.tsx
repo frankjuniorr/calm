@@ -5,6 +5,7 @@ import { noun } from '../lib/meta'
 import { list } from '../lib/data'
 import { findTrack } from '../lib/tracks'
 import { BookCover, ComicCover, DeviceImg, Loading, SectionHead, Sleeve } from '../components/ui'
+import { WhoList } from '../components/Who'
 
 const COLS = ['vinyl', 'book', 'comic', 'electronic']
 const TITLES: Record<string, string> = { vinyl: 'Discos de Vinil', book: 'Livros', comic: 'Quadrinhos', electronic: 'Eletrônicos' }
@@ -40,7 +41,7 @@ export default function SearchPage() {
                       {c === 'vinyl' ? <Sleeve item={it} /> : c === 'book' ? <BookCover item={it} /> : c === 'comic' ? <ComicCover item={it} /> : <DeviceImg item={it} className="aspect-square" label="sem foto" />}
                     </div>
                     <div className={`mt-2 line-clamp-2 leading-tight ${c === 'comic' ? 'cond text-[16px] font-semibold uppercase' : 'serif text-[17px]'}`}>{it.data.title}</div>
-                    <div className="truncate text-[11px] text-muted">{list(it.data.artists ?? it.data.authors ?? it.data.brand).join(', ')}</div>
+                    <div className="truncate text-[11px] text-muted">{it.data.artists ? <WhoList kind="artists" names={list(it.data.artists)} size={16} /> : it.data.authors ? <WhoList kind="authors" names={list(it.data.authors)} size={16} /> : list(it.data.brand).join(', ')}</div>
                     {track && <div className="mono truncate text-[10px] text-accent">♪ {track}</div>}
                   </Link>
                 )

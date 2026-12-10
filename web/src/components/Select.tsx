@@ -25,7 +25,8 @@ export default function Select({ options, value, onChange, creatable = false, pl
 
   // preventDefault: an enclosing <label> would forward the click to the first button inside and trigger it
   return (
-    <div ref={box} className="relative" onClick={(e) => e.preventDefault()}>
+    <div ref={box} className="relative" onClick={(e) => e.preventDefault()}
+      onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
       <div className="input flex min-h-10 cursor-pointer items-center justify-between gap-2" onClick={() => setOpen(!open)}>
         <span className={`min-w-0 ${value ? '' : 'text-zinc-500'}`}>{value ? label(value) : placeholder}</span>
         <span className="flex items-center gap-2">
@@ -34,17 +35,17 @@ export default function Select({ options, value, onChange, creatable = false, pl
         </span>
       </div>
       {open && (
-        <div className="absolute z-20 mt-1 w-full border border-line bg-surface p-2 shadow-[0_20px_40px_-12px_rgba(0,0,0,.7)]">
+        <div className="menu w-full p-2">
           <input autoFocus className="input mb-2" placeholder={creatable ? 'Filtrar ou digitar novo…' : 'Filtrar…'} value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (canCreate) pick(q.trim()); else if (shown[0]) pick(shown[0]) } }} />
-          <ul className="max-h-56 overflow-y-auto">
+          <ul className="menu-list">
             {canCreate && (
-              <li><button type="button" onClick={() => pick(q.trim())} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-accent hover:bg-white/5">
+              <li><button type="button" onClick={() => pick(q.trim())} className="menu-item !justify-start !gap-2 text-sm text-accent">
                 <Plus size={14} /> Usar “{q.trim()}”</button></li>
             )}
             {shown.map((o) => (
               <li key={o}>
-                <button type="button" onClick={() => pick(o)} className="flex w-full items-center justify-between px-3 py-1.5 text-left text-sm hover:bg-white/5">
+                <button type="button" aria-selected={o === value} onClick={() => pick(o)} className="menu-item text-sm">
                   {label(o)} {o === value && <Check size={14} className="shrink-0 text-accent" />}
                 </button>
               </li>

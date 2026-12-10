@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type Collection, type Item } from '../lib/api'
 import { first, list, useAll } from '../lib/data'
 import { BookCover, Empty, Loading, Spine } from '../components/ui'
+import { Dots, WhoList } from '../components/Who'
 
 const GROUPS: [string, string][] = [['tags', 'Tag'], ['authors', 'Autor'], ['types', 'Tipo'], ['publisher', 'Editora'], ['country', 'País']]
 const surname = (b: Item) => first(b.data.authors).split(/\s+/).pop() ?? ''
@@ -106,7 +107,7 @@ export default function Shelf({ schema }: { schema: Collection }) {
               </div>
               <div className="md:col-span-6">
                 <div className="serif text-[clamp(28px,3vw,40px)] leading-none">{selected.data.title}</div>
-                <div className="mt-2 text-muted">{[list(selected.data.authors).join(', '), selected.data.publisher, selected.data.year, selected.data.pages && `${selected.data.pages} páginas`].filter(Boolean).join(' · ')}</div>
+                <div className="mt-2 text-muted"><Dots parts={[list(selected.data.authors).length > 0 && <WhoList kind="authors" names={list(selected.data.authors)} size={22} />, selected.data.publisher as string, selected.data.year as number, selected.data.pages && `${selected.data.pages} páginas`]} /></div>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2 md:col-span-4">
                 <button className="btn" disabled={toggle.isPending} onClick={() => toggle.mutate({ it: selected, read: false })}

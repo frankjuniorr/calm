@@ -5,6 +5,7 @@ import { buildSeries, first, list, num, parseComic, useAll, type Series } from '
 import { ComicCover, Empty, Loading } from '../components/ui'
 import ItemDialog from '../components/ItemDialog'
 import { ViewSwitch } from './Items'
+import { Dots, Who } from '../components/Who'
 
 const KEY = 'calm.series.total'
 const loadTotals = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} } }
@@ -80,7 +81,7 @@ export default function SeriesPage({ schema }: { schema: Collection }) {
 
       <section className="grid items-end gap-10 border-t border-ink pt-8 lg:grid-cols-12">
         <div className="lg:col-span-7">
-          <div className="label text-[10px]">Série · {[cur.publisher, first(last.data.authors), last.data.country].filter(Boolean).join(' · ')}</div>
+          <div className="label text-[10px]">Série · <Dots parts={[cur.publisher, first(last.data.authors) && <Who kind="authors" name={first(last.data.authors)} />, last.data.country as string]} /></div>
           <h2 className="anton mis mt-2 text-[clamp(64px,10vw,150px)] font-normal uppercase leading-[.85] text-paper">{cur.name}</h2>
         </div>
         <div className="lg:col-span-5">

@@ -15,6 +15,7 @@ import Select from './Select'
 import { CurrencyInput, DateInput } from './FormatInputs'
 import { useDialogs } from './Dialogs'
 import DiscogsLookup from './DiscogsLookup'
+import { Avatar, Dots, Who, WhoList } from './Who'
 
 type Form = Record<string, string | boolean>
 
@@ -62,6 +63,12 @@ function Pic({ src, name }: { src?: string; name: string }) {
     : <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-[10px] font-semibold text-muted">{name.slice(0, 1).toUpperCase()}</span>
 }
 
+/** Photo of an author or artist in the form pickers (initial for names not registered yet). */
+function PersonPic({ kind, name }: { kind: 'authors' | 'artists'; name: string }) {
+  const { data } = useQuery({ queryKey: [kind], queryFn: () => registry.people(kind), staleTime: 60_000 })
+  return <Avatar path={data?.find((p) => p.name.toLowerCase() === name.toLowerCase())?.image} name={name} size={20} />
+}
+
 const BOOL_LABELS: Record<string, [string, string]> = { read: ['Quero ler', 'Lido'], owned: ['Não tenho mais', 'Tenho'] }
 
 /** Segmented buttons (few fixed options). */
@@ -88,7 +95,7 @@ function Input({ fl, value, onChange, pics, col }: { fl: Field; value: string | 
   }
   switch (fl.input) {
     case 'person': // registered authors/artists; a new name can be typed and is confirmed on save
-      return <MultiSelect creatable options={opts} value={str.split(';').map((x) => x.trim()).filter(Boolean)} onChange={(v) => onChange(v.join('; '))} />
+      return <MultiSelect creatable options={opts} render={(o) => <PersonPic kind={fl.key === 'authors' ? 'authors' : 'artists'} name={o} />} value={str.split(';').map((x) => x.trim()).filter(Boolean)} onChange={(v) => onChange(v.join('; '))} />
     case 'multiselect':
       return <MultiSelect options={opts} max={fl.max || undefined} value={str.split(';').map((x) => x.trim()).filter(Boolean)} onChange={(v) => onChange(v.join('; '))} />
     case 'select':
@@ -342,7 +349,7 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
 
   return createPortal(
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div data-collection={schema.key} className="rise relative mx-auto my-8 w-full max-w-[1100px] border border-line bg-surface text-ink shadow-[0_40px_80px_-20px_rgba(0,0,0,.9)]">
+      <div role="dialog" aria-modal data-collection={schema.key} className="rise relative mx-auto my-8 w-full max-w-[1100px] border border-line bg-surface text-ink shadow-[0_40px_80px_-20px_rgba(0,0,0,.9)]">
         {/* header */}
         <div className="flex items-start justify-between gap-6 border-b border-line px-6 pb-5 pt-6 md:px-8">
           <div className="flex min-w-0 items-center gap-[18px]">
@@ -410,8 +417,8 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
                     <Cover item={preview} schema={schema} className="size-16 shrink-0" />
                     <div className="min-w-0">
                       <div className="serif line-clamp-2 text-[18px] leading-tight">{String(form.title || 'Sem título')}</div>
-                      <div className="truncate text-[11px] text-muted">{String(form.artists ?? '').split(';').join(',')}</div>
-                      <div className="meta">{[form.release_year, form.label].filter(Boolean).join(' · ')}</div>
+                      <div className="truncate text-[11px] text-muted"><WhoList kind="artists" names={String(form.artists ?? '').split(';').map((x) => x.trim()).filter(Boolean)} size={16} /></div>
+                      <div className="meta"><Dots parts={[form.release_year as string, form.label && <Who kind="labels" name={String(form.label)} size={14} />]} /></div>
                     </div>
                   </div>
                 </div>

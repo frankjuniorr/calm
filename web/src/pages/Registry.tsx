@@ -1,21 +1,18 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, ArrowUpDown, Camera, ExternalLink, Globe, ImagePlus, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { api, registry, thumbOf, type Collection, type LabelEntry, type PeopleKind, type PersonEntry, type PersonFound, type Shop } from '../lib/api'
+import { Camera, ExternalLink, Globe, ImagePlus, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { api, registry, type Collection, type LabelEntry, type PeopleKind, type PersonEntry, type PersonFound, type Shop } from '../lib/api'
 import Modal from '../components/Modal'
 import Select from '../components/Select'
+import { SortHeader, useSort } from '../components/Sortable'
 import { flag } from '../lib/flags'
 import { noun } from '../lib/meta'
 import Markdown from '../components/Markdown'
 import { useDialogs } from '../components/Dialogs'
 import { Donut, Kpi, Panel } from './Dashboard'
-import { meta } from '../lib/meta'
-
-function Avatar({ path, name, size = 40 }: { path?: string; name: string; size?: number }) {
-  return path ? <img src={thumbOf(path)} alt="" style={{ width: size, height: size }} className="rounded-full object-cover" />
-    : <div style={{ width: size, height: size }} className="grid place-items-center rounded-full bg-surface-2 text-sm font-semibold text-muted">{name.slice(0, 1).toUpperCase()}</div>
-}
+import { meta, optionTabs } from '../lib/meta'
+import { Avatar } from '../components/Who'
 
 function PhotoButton({ table, id, onDone }: { table: 'stores' | 'labels' | PeopleKind; id: string; onDone: (image: string) => void }) {
   const qc = useQueryClient()
@@ -44,7 +41,7 @@ function Header({ title, hint, onNew, label }: { title: string; hint: string; on
         <h2 className="serif text-[30px] leading-none">{title}</h2>
         <p className="mono mt-2 max-w-[720px] text-[12px] text-muted">{hint}</p>
       </div>
-      {onNew && <button className="btn btn-outline" onClick={onNew}><Plus size={14} /> {label}</button>}
+      {onNew && <button data-shortcut="add" title="Atalho: a" className="btn btn-outline" onClick={onNew}><Plus size={14} /> {label}</button>}
     </div>
   )
 }
@@ -114,14 +111,16 @@ export function Stores() {
     onSuccess: (x) => { done(); setEdit((e) => (e && e.id === x.id ? { ...e, image: x.image } : e)); setErr('') },
     onError: (e: Error) => { setErr(e.message); alert(e.message, 'Não foi possível buscar a foto') },
   })
-  const rows = (data ?? []).filter((s) => (!kind || s.kind === kind) && `${s.name} ${s.city} ${s.owner}`.toLowerCase().includes(q.toLowerCase()))
+  const { sorted: rows, sort, toggle } = useSort((data ?? []).filter((s) => (!kind || s.kind === kind) && `${s.name} ${s.city} ${s.owner}`.toLowerCase().includes(q.toLowerCase())), {
+    name: (s) => s.name, kind: (s) => s.kind, phone: (s) => s.phone, city: (s) => [s.state, s.city].filter(Boolean).join(' '), instagram: (s) => s.instagram, items: (s) => s.items,
+  })
   const set = (k: keyof Shop, v: string) => setEdit({ ...edit, [k]: v })
 
   return (
     <div>
       <Header title="Lojistas e amigos" hint="Lojas de onde você compra e amigos que te deram discos. Aparecem no campo “Onde comprei”." onNew={() => { setEdit(emptyShop); setErr('') }} label="Novo cadastro" />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <input className="input max-w-sm" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input data-shortcut="filter" onClick={(e) => e.currentTarget.focus()} className="input max-w-sm" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flex gap-1 border border-line p-[3px]">
           {([['', 'Todos'], ['loja', 'Lojas'], ['amigo', 'Amigos']] as const).map(([k, label]) => (
             <button key={k} onClick={() => setKind(k)} className={`px-3 py-1.5 text-[13px] ${kind === k ? 'bg-ink text-bg' : 'text-muted hover:text-ink'}`}>{label}</button>
@@ -131,7 +130,9 @@ export function Stores() {
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="border-b border-ink text-left label text-[10px]">
-            {['', 'Nome', 'Tipo', 'Contato', 'Cidade / UF', 'Instagram', 'Discos', ''].map((h) => <th key={h} className="p-3">{h}</th>)}
+            <th className="p-3" />
+            {([['name', 'Nome'], ['kind', 'Tipo'], ['phone', 'Contato'], ['city', 'Cidade / UF'], ['instagram', 'Instagram'], ['items', 'Discos']] as const).map(([k, h]) => <SortHeader key={k} column={k} label={h} sort={sort} onSort={toggle} />)}
+            <th className="p-3" />
           </tr></thead>
           <tbody>
             {rows.map((s) => (
@@ -251,14 +252,16 @@ export function Labels({ vinyl }: { vinyl: Collection }) {
   const [viewId, setViewId] = useState<string | null>(null)
   const viewing = data?.find((x) => x.id === viewId)
   const isBr = (c: string) => c.trim().toLowerCase() === 'brasil'
-  const rows = (data ?? []).filter((l) => l.name.toLowerCase().includes(q.toLowerCase())
-    && (!edition || (l.country && (edition === 'nacional') === isBr(l.country))))
+  const { sorted: rows, sort, toggle } = useSort((data ?? []).filter((l) => l.name.toLowerCase().includes(q.toLowerCase())
+    && (!edition || (l.country && (edition === 'nacional') === isBr(l.country)))), {
+    name: (l) => l.name, country: (l) => l.country, edition: (l) => (l.country ? (isBr(l.country) ? 'Nacional' : 'Importado') : ''), items: (l) => l.items,
+  })
 
   return (
     <div>
       <Header title="Selos" hint="Gravadoras e seus países. Se o país do selo não for Brasil, o disco é “Importado”; se for Brasil, “Nacional”." onNew={() => { setEdit({ name: '', country: 'Brasil' }); setErr('') }} label="Novo selo" />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <input className="input max-w-sm" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input data-shortcut="filter" onClick={(e) => e.currentTarget.focus()} className="input max-w-sm" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flex gap-1 border border-line p-[3px]">
           {([['', 'Todos'], ['nacional', 'Nacional'], ['importada', 'Importado']] as const).map(([k, label]) => (
             <button key={k} onClick={() => setEdition(k)} className={`px-3 py-1.5 text-[13px] ${edition === k ? 'bg-ink text-bg' : 'text-muted hover:text-ink'}`}>{label}</button>
@@ -270,7 +273,9 @@ export function Labels({ vinyl }: { vinyl: Collection }) {
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="border-b border-ink text-left label text-[10px]">
-            {['', 'Selo', 'País', 'Edição dos discos', 'Discos', ''].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead>
+            <th className="p-3" />
+            {([['name', 'Selo'], ['country', 'País'], ['edition', 'Edição dos discos'], ['items', 'Discos']] as const).map(([k, h]) => <SortHeader key={k} column={k} label={h} sort={sort} onSort={toggle} />)}
+            <th className="p-3" /></tr></thead>
           <tbody>
             {rows.map((l) => (
               <tr key={l.id} onClick={() => setViewId(l.id)} className="cursor-pointer border-b border-line hover:bg-surface-2/60">
@@ -338,18 +343,7 @@ export function Labels({ vinyl }: { vinyl: Collection }) {
 
 // ---------------- Pessoas: Autores (livros) e Artistas (discos) ----------------
 
-type PeopleSort = 'name' | 'country' | 'items'
 const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
-
-/** Sorts by the chosen column; people without a country always go last; ties fall back to the name. */
-function sortPeople(list: PersonEntry[], key: PeopleSort, desc: boolean): PersonEntry[] {
-  const dir = desc ? -1 : 1
-  return [...list].sort((a, b) => {
-    if (key === 'country' && !a.country !== !b.country) return a.country ? -1 : 1
-    const c = key === 'items' ? a.items - b.items : collator.compare(a[key], b[key])
-    return c !== 0 ? c * dir : collator.compare(a.name, b.name)
-  })
-}
 
 /** Pie data: the 7 biggest countries, the rest grouped in "Outros", plus "Sem país". */
 function byCountry(list: PersonEntry[]): { label: string; count: number }[] {
@@ -418,10 +412,8 @@ export function People({ schema, kind }: { schema: Collection; kind: PeopleKind 
   const [viewId, setViewId] = useState<string | null>(null)
   const viewing = data?.find((x) => x.id === viewId)
   const isBr = (c: string) => c.trim().toLowerCase() === 'brasil'
-  const [sort, setSort] = useState<{ key: PeopleSort; desc: boolean }>({ key: 'name', desc: false })
-  const toggleSort = (key: PeopleSort) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : false }))
-  const rows = sortPeople((data ?? []).filter((a) => a.name.toLowerCase().includes(q.toLowerCase())
-    && (!origin || (a.country && (origin === 'br') === isBr(a.country)))), sort.key, sort.desc)
+  const { sorted: rows, sort, toggle } = useSort((data ?? []).filter((a) => a.name.toLowerCase().includes(q.toLowerCase())
+    && (!origin || (a.country && (origin === 'br') === isBr(a.country)))), { name: (a) => a.name, country: (a) => a.country, items: (a) => a.items })
   const count = (n: number) => `${n} ${n === 1 ? one : many}`
   const all = data ?? []
   const nCountries = new Set(all.map((a) => a.country.trim().toLowerCase()).filter(Boolean)).size
@@ -442,7 +434,7 @@ export function People({ schema, kind }: { schema: Collection; kind: PeopleKind 
         </div>
       )}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <input className="input max-w-sm" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input data-shortcut="filter" onClick={(e) => e.currentTarget.focus()} className="input max-w-sm" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flex gap-1 border border-line p-[3px]">
           {([['', 'Todos'], ['br', 'Brasileiros'], ['foreign', 'Estrangeiros']] as const).map(([k, label]) => (
             <button key={k} onClick={() => setOrigin(k)} className={`px-3 py-1.5 text-[13px] ${origin === k ? 'bg-ink text-bg' : 'text-muted hover:text-ink'}`}>{label}</button>
@@ -455,14 +447,7 @@ export function People({ schema, kind }: { schema: Collection; kind: PeopleKind 
         <table className="w-full text-sm">
           <thead><tr className="border-b border-ink text-left label text-[10px]">
             <th className="p-3" />
-            {([['name', cfg.one.replace(/^./, (c) => c.toUpperCase())], ['country', 'País'], ['items', Many]] as const).map(([k, h]) => (
-              <th key={k} className="p-3" aria-sort={sort.key === k ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
-                <button type="button" onClick={() => toggleSort(k)} title="Ordenar"
-                  className={`inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-ink ${sort.key === k ? 'text-accent' : ''}`}>
-                  {h} {sort.key !== k ? <ArrowUpDown size={12} className="opacity-50" /> : sort.desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />}
-                </button>
-              </th>
-            ))}
+            {([['name', cfg.one.replace(/^./, (c) => c.toUpperCase())], ['country', 'País'], ['items', Many]] as const).map(([k, h]) => <SortHeader key={k} column={k} label={h} sort={sort} onSort={toggle} />)}
             <th className="p-3" /></tr></thead>
           <tbody>
             {rows.map((a) => (
@@ -557,24 +542,38 @@ export function Options({ schema, field, title }: { schema: Collection; field: s
   })
   const max = schema.fields.find((f) => f.key === field)?.max
   const [viewing, setViewing] = useState<{ value: string; count: number } | null>(null)
+  const { sorted: rows, sort, toggle } = useSort(data ?? [], { value: (o) => o.value, count: (o) => o.count })
+  const Many = noun(schema.key, 2).replace(/^./, (c) => c.toUpperCase())
 
   return (
     <div>
       <Header title={label} hint={`Valores disponíveis no cadastro${max ? ` (cada item aceita até ${max})` : ''}. Clique em um valor para ver os ${noun(schema.key, 2)} ou renomeá-lo (os itens são atualizados). Só dá para remover valores que não estão em uso.`} />
       <form className="mb-6 flex max-w-lg gap-2" onSubmit={(e) => { e.preventDefault(); if (value.trim()) add.mutate() }}>
-        <input className="input" placeholder={`Adicionar em ${label.toLowerCase()}…`} value={value} onChange={(e) => setValue(e.target.value)} />
+        <input data-shortcut="add" onClick={(e) => e.currentTarget.focus()} className="input" placeholder={`Adicionar em ${label.toLowerCase()}…`} value={value} onChange={(e) => setValue(e.target.value)} />
         <button className="btn btn-accent" disabled={!value.trim() || add.isPending}><Plus size={16} /> Adicionar</button>
       </form>
       {err && <p className="-mt-4 mb-4 text-sm text-red-400">{err}</p>}
-      <div className="flex flex-wrap gap-2">
-        {data?.map((o) => (
-          <span key={o.value} role="button" tabIndex={0} title={`Ver ${noun(schema.key, 2)}`} onClick={() => setViewing(o)}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setViewing(o))}
-            className="inline-flex cursor-pointer items-center gap-2 border border-line bg-white/5 px-3 py-1.5 text-sm transition hover:border-accent/40 hover:bg-white/10">
-            {o.value} <span className="text-xs text-zinc-500">{o.count}</span>
-            {o.count === 0 && <button title="Remover" className="text-zinc-500 hover:text-[#e8907f]" onClick={(e) => { e.stopPropagation(); del.mutate(o.value) }}><X size={14} /></button>}
-          </span>
-        ))}
+      <div className="max-w-2xl overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="border-b border-ink text-left label text-[10px]">
+            <SortHeader column="value" label="Nome" sort={sort} onSort={toggle} />
+            <SortHeader column="count" label={Many} sort={sort} onSort={toggle} />
+            <th className="p-3" /></tr></thead>
+          <tbody>
+            {rows.map((o) => (
+              <tr key={o.value} tabIndex={0} title={`Ver ${noun(schema.key, 2)}`} onClick={() => setViewing(o)}
+                onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setViewing(o))}
+                className="cursor-pointer border-b border-line hover:bg-surface-2/60">
+                <td className="p-3 serif text-[18px]">{o.value}</td>
+                <td className="p-3 text-zinc-400">{o.count}</td>
+                <td className="w-14 p-2 text-right" onClick={(e) => e.stopPropagation()}>
+                  {o.count === 0 && <button title="Remover" aria-label={`Remover ${o.value}`} className="btn px-2 py-1 text-[#e8907f]" onClick={() => del.mutate(o.value)}><Trash2 size={14} /></button>}
+                </td>
+              </tr>
+            ))}
+            {data && rows.length === 0 && <tr><td colSpan={3} className="p-8 text-center text-zinc-500">Nenhum valor cadastrado.</td></tr>}
+          </tbody>
+        </table>
       </div>
       {viewing && (
         <Modal title={viewing.value} onClose={() => setViewing(null)}>
@@ -602,7 +601,8 @@ export function Options({ schema, field, title }: { schema: Collection; field: s
 // ---------------- Listas (every pick-list field of a collection) ----------------
 
 export function AllLists({ schema }: { schema: Collection }) {
-  const fields = schema.fields.filter((f) => f.input === 'select' || f.input === 'multiselect')
+  // fields that already have a tab of their own are edited there
+  const fields = schema.fields.filter((f) => (f.input === 'select' || f.input === 'multiselect') && !optionTabs[schema.key]?.includes(f.key))
   const [field, setField] = useState(fields[0]?.key ?? '')
   if (fields.length === 0) return <p className="meta">Esta coleção não tem listas de valores.</p>
   const current = fields.find((f) => f.key === field) ?? fields[0]
