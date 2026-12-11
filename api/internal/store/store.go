@@ -26,6 +26,7 @@ type Item struct {
 	Data       map[string]any `json:"data"`
 	ImagePath  string         `json:"-"`
 	SpinePath  string         `json:"-"` // photo of a book spine, shown on the shelf
+	BackPath   string         `json:"-"` // photo of a book back cover
 	CreatedAt  time.Time      `json:"created_at"`
 	UpdatedAt  time.Time      `json:"updated_at"`
 }
@@ -48,19 +49,19 @@ func (s *Store) Close() error { return s.db.Close() }
 // Ping is used by the health check.
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
-const cols = "id, collection, title, purchase_date, price, store, notes, image_url, image_path, spine_path, attributes, created_at, updated_at"
+const cols = "id, collection, title, purchase_date, price, store, notes, image_url, image_path, spine_path, back_path, attributes, created_at, updated_at"
 
 type scanner interface{ Scan(...any) error }
 
 func scan(r scanner) (*Item, error) {
 	var (
-		it                                       Item
-		title                                    string
-		pd, store, notes, imgURL, imgPath, spine sql.NullString
-		price                                    sql.NullFloat64
-		attrs, created, updated                  string
+		it                                             Item
+		title                                          string
+		pd, store, notes, imgURL, imgPath, spine, back sql.NullString
+		price                                          sql.NullFloat64
+		attrs, created, updated                        string
 	)
-	if err := r.Scan(&it.ID, &it.Collection, &title, &pd, &price, &store, &notes, &imgURL, &imgPath, &spine, &attrs, &created, &updated); err != nil {
+	if err := r.Scan(&it.ID, &it.Collection, &title, &pd, &price, &store, &notes, &imgURL, &imgPath, &spine, &back, &attrs, &created, &updated); err != nil {
 		return nil, err
 	}
 	it.Data = map[string]any{}
@@ -80,7 +81,7 @@ func scan(r scanner) (*Item, error) {
 	if price.Valid {
 		it.Data["price"] = price.Float64
 	}
-	it.ImagePath, it.SpinePath = imgPath.String, spine.String
+	it.ImagePath, it.SpinePath, it.BackPath = imgPath.String, spine.String, back.String
 	it.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 	it.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updated)
 	return &it, nil
@@ -182,13 +183,14 @@ func (s *Store) Update(ctx context.Context, c *collections.Collection, id string
 	return s.Get(ctx, c.Key, id)
 }
 
-func (s *Store) Delete(ctx context.Context, collection, id string) (imagePath, spinePath string, err error) {
+// Delete removes the item and returns what it was, so its pictures can be removed.
+func (s *Store) Delete(ctx context.Context, collection, id string) (*Item, error) {
 	it, err := s.Get(ctx, collection, id)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
 	_, err = s.db.ExecContext(ctx, "DELETE FROM items WHERE id=?", id)
-	return it.ImagePath, it.SpinePath, err
+	return it, err
 }
 
 // ImageNameTaken reports whether another item already uses orig/<base>.<any extension>.
@@ -206,8 +208,15 @@ func (s *Store) SetImagePath(ctx context.Context, id, path string) error {
 }
 
 func (s *Store) SetSpinePath(ctx context.Context, id, path string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE items SET spine_path=?, updated_at=? WHERE id=?",
-		sql.NullString{String: path, Valid: path != ""}, time.Now().UTC().Format(time.RFC3339Nano), id)
+	return s.setPicture(ctx, "UPDATE items SET spine_path=?, updated_at=? WHERE id=?", id, path)
+}
+
+func (s *Store) SetBackPath(ctx context.Context, id, path string) error {
+	return s.setPicture(ctx, "UPDATE items SET back_path=?, updated_at=? WHERE id=?", id, path)
+}
+
+func (s *Store) setPicture(ctx context.Context, query, id, path string) error {
+	_, err := s.db.ExecContext(ctx, query, sql.NullString{String: path, Valid: path != ""}, time.Now().UTC().Format(time.RFC3339Nano), id)
 	return err
 }
 
@@ -220,6 +229,7 @@ type ListParams struct {
 	Pending    string // "1": no purchase date yet (not physically owned); "0": already in hand
 	Cover      string // "0": without cover; "1": with cover
 	Gift       string // "1": price is zero; "0": paid
+	Spine      string // "0": without spine photo; "1": with it
 	Spotify    string // "1": album found on Spotify; "0": checked and not found
 	Sort       string // field key, prefix "-" for descending
 	Page       int
@@ -271,6 +281,12 @@ func (s *Store) List(ctx context.Context, p ListParams) ([]*Item, int, error) {
 		where = append(where, "(image_path IS NULL OR image_path = '') AND (image_url IS NULL OR image_url = '')")
 	case "1":
 		where = append(where, "((image_path IS NOT NULL AND image_path != '') OR (image_url IS NOT NULL AND image_url != ''))")
+	}
+	switch p.Spine {
+	case "0":
+		where = append(where, "(spine_path IS NULL OR spine_path = '')")
+	case "1":
+		where = append(where, "spine_path != ''")
 	}
 	switch p.Gift {
 	case "1":

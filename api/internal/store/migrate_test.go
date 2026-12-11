@@ -41,7 +41,7 @@ func TestMigrateNewDatabase(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := scalar(t, st.db, "PRAGMA user_version"); got != "3" {
+		if got := scalar(t, st.db, "PRAGMA user_version"); got != "4" {
 			t.Fatalf("version %s", got)
 		}
 		_ = st.Close()

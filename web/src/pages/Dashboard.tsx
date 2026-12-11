@@ -7,6 +7,7 @@ import { fmtDate, fmtMonth } from '../lib/format'
 import { buildSeries, list, moneyShort, num, useAll } from '../lib/data'
 import { Bars, Empty, Loading, StatStrip } from '../components/ui'
 import { Progress } from './Series'
+import { booksIn, readIn, useBoxes } from '../lib/books'
 import { registryOf } from '../components/Who'
 
 const tip = {
@@ -189,6 +190,30 @@ function Ranking({ title, rows, col, value }: { title: string; rows: { id: strin
 const bucket = (xs: number[], edges: number[], fmt: (a: number, b?: number) => string) =>
   edges.map((e, i) => ({ label: fmt(e, edges[i + 1]), value: xs.filter((x) => x >= e && (i === edges.length - 1 || x < edges[i + 1])).length }))
 
+function BoxesPanel({ items }: { items: Item[] }) {
+  const { data } = useBoxes()
+  if (!data?.length) return null
+  const rows = data.map((b) => ({ box: b, books: booksIn(items, b.name) }))
+  const inside = rows.reduce((s, r) => s + r.books.length, 0)
+  const read = rows.reduce((s, r) => s + readIn(r.books), 0)
+  return (
+    <Panel title="Boxes" aside={`${data.length} · ${inside} livros dentro · ${read} lidos`}>
+      <ul>
+        {rows.map(({ box, books }) => (
+          <li key={box.id}>
+            <Link to={`/c/book/box/${box.id}`} className="grid grid-cols-[minmax(0,1fr)_120px_48px] items-center gap-4 border-b border-line py-2.5 hover:text-accent">
+              <span className="serif truncate text-[17px]">{box.name}</span>
+              <span className="h-1.5 bg-surface-2"><span className="block h-full bg-accent" style={{ width: `${books.length ? (readIn(books) / books.length) * 100 : 0}%` }} /></span>
+              <span className="mono text-right text-[11px] text-muted">{readIn(books)}/{books.length}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link to="/c/book/boxes" className="link mt-3 inline-block">Ver todos →</Link>
+    </Panel>
+  )
+}
+
 function distinct(items: Item[], key: string) { return new Set(items.flatMap((i) => list(i.data[key]))).size }
 
 export default function Dashboard({ schema }: { schema: Collection }) {
@@ -258,6 +283,7 @@ export default function Dashboard({ schema }: { schema: Collection }) {
   return (
     <div className="space-y-5">
       <StatStrip stats={strip} />
+      {col === 'book' && <BoxesPanel items={items} />}
 
       <div className="grid gap-5 lg:grid-cols-3">
         {byYear.length > 0 && <Panel title={`${col === 'electronic' ? 'Compras' : 'Cadastros'} por ano`}><Columns data={byYear} /></Panel>}

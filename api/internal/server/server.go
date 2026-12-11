@@ -107,6 +107,7 @@ func New(st *store.Store, m media.ImageStore) http.Handler {
 			r.Put("/labels/{id}", s.saveLabel)
 			r.Delete("/labels/{id}", s.deleteLabel)
 			s.routePeople(r)
+			s.routeBoxes(r)
 			r.Get("/options/{collection}/{field}", s.listOptions)
 			r.Post("/options/{collection}/{field}", s.addOption)
 			r.Put("/options/{collection}/{field}", s.renameOption)
@@ -128,8 +129,8 @@ func New(st *store.Store, m media.ImageStore) http.Handler {
 				r.Delete("/", s.deleteItem)
 				r.Post("/image", s.setImage)
 				r.Delete("/image", s.deleteImage)
-				r.Put("/spine", s.setSpine)
-				r.Delete("/spine", s.deleteSpine)
+				r.Put("/{side:spine|back}", s.setSide)
+				r.Delete("/{side:spine|back}", s.deleteSide)
 			})
 		})
 	})
@@ -191,17 +192,22 @@ type itemJSON struct {
 	*store.Item
 	Image *imageJSON `json:"image"`
 	Spine string     `json:"spine,omitempty"`
+	Back  string     `json:"back,omitempty"`
 }
 
 func present(it *store.Item) itemJSON {
 	out := itemJSON{Item: it}
+	version := "?v=" + strconv.FormatInt(it.UpdatedAt.Unix(), 10)
 	if it.SpinePath != "" {
-		out.Spine = "/media/" + it.SpinePath + "?v=" + strconv.FormatInt(it.UpdatedAt.Unix(), 10)
+		out.Spine = "/media/" + it.SpinePath + version
+	}
+	if it.BackPath != "" {
+		out.Back = "/media/" + it.BackPath + version
 	}
 	switch {
 	case it.ImagePath != "":
 		// files are named after the item and replaced in place, so the version goes in the URL (media is cached forever)
-		v := "?v=" + strconv.FormatInt(it.UpdatedAt.Unix(), 10)
+		v := version
 		out.Image = &imageJSON{URL: "/media/" + it.ImagePath + v, Thumb: "/media/" + media.Thumb(it.ImagePath) + v, Cached: true}
 		out.Image.Fallback, _ = it.Data["image_url"].(string)
 	default:
@@ -294,6 +300,13 @@ func (s *Server) options(c *collections.Collection, ctx context.Context) *collec
 				out = append(out, x.Name)
 			}
 			return out
+		case collections.InBox:
+			var out []string
+			boxes, _ := s.st.ListBoxes(ctx)
+			for _, x := range boxes {
+				out = append(out, x.Name)
+			}
+			return out
 		}
 		return s.st.Options(ctx, c.Key, fl.Key) // pick lists: database only
 	})
@@ -323,7 +336,7 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 	}
 	page, _ := strconv.Atoi(q.Get("page"))
 	per, _ := strconv.Atoi(q.Get("per_page"))
-	items, total, err := s.st.List(r.Context(), store.ListParams{Collection: c, Q: q.Get("q"), Filters: filters, Pending: q.Get("pending"), Gift: q.Get("gift"), Cover: q.Get("cover"), Spotify: q.Get("spotify"), Sort: q.Get("sort"), Page: page, PerPage: per})
+	items, total, err := s.st.List(r.Context(), store.ListParams{Collection: c, Q: q.Get("q"), Filters: filters, Pending: q.Get("pending"), Gift: q.Get("gift"), Spine: q.Get("spine"), Cover: q.Get("cover"), Spotify: q.Get("spotify"), Sort: q.Get("sort"), Page: page, PerPage: per})
 	if err != nil {
 		fail(w, 500, err)
 		return
@@ -352,10 +365,17 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.finalize(r.Context(), c, data, true)
+	wanted, _ := data["box_position"].(float64)
 	it, err := s.st.Create(r.Context(), c, data)
 	if err != nil {
 		fail(w, 500, err)
 		return
+	}
+	if box := boxOf(it); c.Key == "book" && box != "" {
+		s.arrangeBox(r.Context(), box, it.ID, int(wanted))
+		if fresh, err := s.st.Get(r.Context(), c.Key, it.ID); err == nil {
+			it = fresh
+		}
 	}
 	if it, err = s.cacheItemImage(r.Context(), c, it); err != nil {
 		slog.Warn("cache image", "id", it.ID, "err", err)
@@ -424,24 +444,54 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request, merge bool) {
 		return
 	}
 	s.finalize(r.Context(), c, data, false)
+	var oldBox string
+	var oldPosition float64
+	if c.Key == "book" {
+		if cur, err := s.st.Get(r.Context(), c.Key, id); err == nil {
+			oldBox, oldPosition = boxOf(cur), boxPosition(cur)
+		}
+	}
 	it, err := s.st.Update(r.Context(), c, id, data)
 	if err != nil {
 		s.storeErr(w, err)
 		return
+	}
+	if box, wanted := boxOf(it), boxPosition(it); c.Key == "book" && (box != oldBox || wanted != oldPosition) {
+		if box != "" {
+			s.arrangeBox(r.Context(), box, it.ID, int(wanted))
+		}
+		if oldBox != "" && oldBox != box {
+			s.arrangeBox(r.Context(), oldBox, "", 0)
+		}
+		if fresh, err := s.st.Get(r.Context(), c.Key, id); err == nil {
+			it = fresh
+		}
 	}
 	s.spotifyAfterSave(it)
 	writeJSON(w, 200, present(it))
 }
 
 func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request) {
-	path, spine, err := s.st.Delete(r.Context(), col(r).Key, chi.URLParam(r, "id"))
-	if err != nil {
+	if err := s.removeItem(r.Context(), col(r).Key, chi.URLParam(r, "id")); err != nil {
 		s.storeErr(w, err)
 		return
 	}
-	s.media.Remove(path)
-	s.media.Remove(spine)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeItem deletes an item with its pictures and closes the gap it leaves in a box.
+func (s *Server) removeItem(ctx context.Context, collection, id string) error {
+	it, err := s.st.Delete(ctx, collection, id)
+	if err != nil {
+		return err
+	}
+	s.media.Remove(it.ImagePath)
+	s.media.Remove(it.SpinePath)
+	s.media.Remove(it.BackPath)
+	if box := boxOf(it); box != "" {
+		s.arrangeBox(ctx, box, "", 0)
+	}
+	return nil
 }
 
 // setImage accepts a multipart "file" or a JSON body {"url": "..."} which is downloaded and cached locally.
@@ -516,23 +566,33 @@ func (s *Server) deleteImage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// spineItem loads the book a spine photo belongs to (only books have spines).
-func (s *Server) spineItem(w http.ResponseWriter, r *http.Request) (*store.Item, bool) {
+// sideItem loads the book a spine or back cover photo belongs to (only books have them).
+func (s *Server) sideItem(w http.ResponseWriter, r *http.Request) (it *store.Item, current string, ok bool) {
 	if col(r).Key != "book" {
-		fail(w, 404, errors.New("só livros têm lombada"))
-		return nil, false
+		fail(w, 404, errors.New("só livros têm lombada e contracapa"))
+		return nil, "", false
 	}
 	it, err := s.st.Get(r.Context(), col(r).Key, chi.URLParam(r, "id"))
 	if err != nil {
 		s.storeErr(w, err)
-		return nil, false
+		return nil, "", false
 	}
-	return it, true
+	if chi.URLParam(r, "side") == "back" {
+		return it, it.BackPath, true
+	}
+	return it, it.SpinePath, true
 }
 
-// setSpine stores the multipart "file" as the photo of the book's spine (already cropped by the client).
-func (s *Server) setSpine(w http.ResponseWriter, r *http.Request) {
-	it, ok := s.spineItem(w, r)
+func (s *Server) setSidePath(r *http.Request, id, path string) error {
+	if chi.URLParam(r, "side") == "back" {
+		return s.st.SetBackPath(r.Context(), id, path)
+	}
+	return s.st.SetSpinePath(r.Context(), id, path)
+}
+
+// setSide stores the multipart "file" as the photo of the spine or back cover (cropped by the client).
+func (s *Server) setSide(w http.ResponseWriter, r *http.Request) {
+	it, old, ok := s.sideItem(w, r)
 	if !ok {
 		return
 	}
@@ -543,19 +603,20 @@ func (s *Server) setSpine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	path, err := s.media.SaveAs(s.itemImageName(r.Context(), col(r), it)+"_lombada", file)
+	suffix := map[string]string{"spine": "_lombada", "back": "_contracapa"}[chi.URLParam(r, "side")]
+	path, err := s.media.SaveAs(s.itemImageName(r.Context(), col(r), it)+suffix, file)
 	if err != nil {
 		fail(w, 422, err)
 		return
 	}
-	if err := s.st.SetSpinePath(r.Context(), it.ID, path); err != nil {
-		if path != it.SpinePath {
+	if err := s.setSidePath(r, it.ID, path); err != nil {
+		if path != old {
 			s.media.Remove(path)
 		}
 		fail(w, 500, err)
 		return
 	}
-	s.media.Replaced(it.SpinePath, path)
+	s.media.Replaced(old, path)
 	saved, err := s.st.Get(r.Context(), col(r).Key, it.ID)
 	if err != nil {
 		s.storeErr(w, err)
@@ -564,16 +625,16 @@ func (s *Server) setSpine(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, present(saved))
 }
 
-func (s *Server) deleteSpine(w http.ResponseWriter, r *http.Request) {
-	it, ok := s.spineItem(w, r)
+func (s *Server) deleteSide(w http.ResponseWriter, r *http.Request) {
+	it, old, ok := s.sideItem(w, r)
 	if !ok {
 		return
 	}
-	if err := s.st.SetSpinePath(r.Context(), it.ID, ""); err != nil {
+	if err := s.setSidePath(r, it.ID, ""); err != nil {
 		fail(w, 500, err)
 		return
 	}
-	s.media.Remove(it.SpinePath)
+	s.media.Remove(old)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -794,6 +855,9 @@ func (s *Server) discogsRelease(w http.ResponseWriter, r *http.Request) {
 // finalize applies the derived fields and keeps the registries consistent with the item.
 func (s *Server) finalize(ctx context.Context, c *collections.Collection, data map[string]any, create bool) {
 	s.registerOptions(ctx, c, data)
+	if c.Key == "book" {
+		s.prepareBook(ctx, data)
+	}
 	if c.Key != "vinyl" {
 		return
 	}

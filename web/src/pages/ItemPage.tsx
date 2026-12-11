@@ -6,9 +6,13 @@ import { ColIcon } from '../components/brand'
 import { meta } from '../lib/meta'
 import { flag } from '../lib/flags'
 import { parseTracklist } from '../lib/tracks'
+import { Star } from 'lucide-react'
+import { cloth } from '../lib/books'
 import { buildSeries, dateShort, first, hash, list, money, parseComic, useAll, useRegistry } from '../lib/data'
-import { BookCover, ComicCover, DeviceImg, Ficha, Img, Loading, SectionHead, Sleeve, Spine } from '../components/ui'
-import SpinePhoto from '../components/SpinePhoto'
+import { ComicCover, DeviceImg, Ficha, Img, Loading, SectionHead, Sleeve, Spine } from '../components/ui'
+import { PhotoRow } from '../components/Photos'
+import { Book3D, type Face } from '../components/Book3D'
+import { STATUSES, booksIn, boxFor, refreshBooks, statusData, statusOf, useBoxes, usePatchBook } from '../lib/books'
 import Markdown from '../components/Markdown'
 import { SpotifyRecord } from '../components/Spotify'
 import ItemDialog from '../components/ItemDialog'
@@ -158,8 +162,18 @@ function Disco({ it, schema, onEdit }: { it: Item; schema: Collection; onEdit: (
 /* ───────────── Livro ───────────── */
 function Livro({ it, onEdit }: { it: Item; onEdit: () => void }) {
   const { data: all } = useAll('book')
-  const toggle = useToggleRead('book')
-  const img = useImage('book', it.id)
+  const patch = usePatchBook()
+  const qc = useQueryClient()
+  const { data: registered } = useBoxes()
+  const [face, setFace] = useState<Face>('3d')
+  const photo = useMutation({
+    mutationFn: ({ side, blob }: { side: 'spine' | 'back'; blob?: Blob }): Promise<unknown> => (blob ? api.uploadSide(it.id, side, blob) : api.removeSide(it.id, side)),
+    onSuccess: () => refreshBooks(qc),
+  })
+  const cover = useMutation({
+    mutationFn: (blob?: Blob): Promise<unknown> => (blob ? api.uploadImage('book', it.id, new File([blob], 'capa.jpg', { type: blob.type })) : api.removeImage('book', it.id)),
+    onSuccess: () => refreshBooks(qc),
+  })
   const d = it.data
   const authors = list(d.authors)
   const tag = first(d.tags)
@@ -173,30 +187,63 @@ function Livro({ it, onEdit }: { it: Item; onEdit: () => void }) {
     '',
     `  ${[...list(d.types), ...list(d.tags)].map((x, i) => `${i + 1}. ${x}.`).join(' ')} I. Título.`,
   ].filter((l, i) => l || i === 4).join('\n')
-  const readBtn = (on: boolean) => (on ? { background: 'var(--ink)', color: 'var(--bg)', borderColor: 'var(--ink)' } : undefined)
+  const box = boxFor(registered, it)
+  const volumes = box ? booksIn(all?.items ?? [], box.name) : []
+  const at = volumes.findIndex((x) => x.id === it.id)
   return (
     <>
       <Crumbs col="book" tab={tag ? ['shelf', tag] : undefined} last={`${surname(authors[0] ?? '')}${d.year ? `, ${d.year}` : ''}` || String(d.title)} />
       <div className="grid gap-14 lg:grid-cols-12">
         <div className="lg:col-span-4">
-          <BookCover item={it} big />
-          <p className="meta mt-3 leading-relaxed">{img.input}
-            {it.image ? 'Capa cadastrada. ' : 'Sem imagem cadastrada, o CALM compõe uma capa tipográfica com título, autoria, editora e ano. '}
-            <button className="underline hover:text-ink" onClick={img.pick} disabled={img.busy}>{img.busy ? 'Enviando…' : it.image ? 'Trocar foto' : 'Enviar uma foto'}</button>
-          </p>
-          <SpinePhoto item={it} />
+          <div className="bg-surface py-6"><Book3D item={it} height={360} face={face} drag /></div>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="meta">arraste para girar</span>
+            <div className="seg">
+              {([['3d', '3D'], ['front', 'Capa'], ['spine', 'Lombada']] as [Face, string][]).map(([f, l]) => <button key={f} data-on={face === f} onClick={() => setFace(f)}>{l}</button>)}
+            </div>
+          </div>
+          <div className="label mb-1 mt-8 text-[10px]">Imagens do livro</div>
+          <PhotoRow label="Capa" empty="gerada pelo CALM" url={it.image?.url} busy={cover.isPending} onPick={(b) => cover.mutateAsync(b)}
+            onRemove={it.image?.cached ? () => cover.mutate(undefined) : undefined} />
+          <PhotoRow label="Lombada" empty="desenhada pelo CALM" url={it.spine} busy={photo.isPending} onPick={(blob) => photo.mutateAsync({ side: 'spine', blob })} onRemove={() => photo.mutate({ side: 'spine' })} />
+          <PhotoRow label="Contracapa · opcional" url={it.back} busy={photo.isPending} onPick={(blob) => photo.mutateAsync({ side: 'back', blob })} onRemove={() => photo.mutate({ side: 'back' })} />
+          {(cover.error || photo.error) && <p className="mt-2 text-[12px] text-[#e8907f]">{(cover.error || photo.error)!.message}</p>}
+          <p className="meta mt-3 leading-relaxed">A lombada fica melhor com ao menos 60 px de largura. Sem foto, o CALM gera capa e lombada com a cor da prateleira.</p>
         </div>
         <div className="lg:col-span-8">
           <div className="flex items-start justify-between gap-4">
             <div className="label text-[10px]">Private library · ficha editorial</div>
-            <button className="btn" data-shortcut="edit" onClick={onEdit}>Editar</button>
+            <div className="flex gap-2">
+              <button className="btn px-3" aria-pressed={d.favorite === true} title={d.favorite ? 'Tirar dos favoritos' : 'Marcar como favorito'} disabled={patch.isPending}
+                onClick={() => patch.mutate({ it, data: { favorite: d.favorite !== true } })}><Star size={15} fill={d.favorite ? 'currentColor' : 'none'} className={d.favorite ? 'text-accent' : ''} /></button>
+              <button className="btn" data-shortcut="edit" onClick={onEdit}>Editar</button>
+            </div>
           </div>
           <h1 className="serif mt-3 max-w-[760px] text-[clamp(48px,6vw,80px)] font-normal leading-[.95]">{d.title}</h1>
+          {d.subtitle && <p className="serif mt-2 text-[28px] italic text-muted">{d.subtitle}</p>}
           <div className="serif mt-4 text-[24px] italic text-muted"><WhoList kind="authors" names={authors} size={28} /></div>
-          <div className="mt-8 grid max-w-[520px] grid-cols-2 gap-2">
-            <button className="btn min-h-11" style={readBtn(d.read !== true)} disabled={toggle.isPending} onClick={() => toggle.mutate({ it, read: false })}>Quero ler</button>
-            <button className="btn min-h-11" style={readBtn(d.read === true)} disabled={toggle.isPending} onClick={() => toggle.mutate({ it, read: true })}>Lido</button>
+          <div className="mt-8 grid max-w-[640px] grid-cols-2 border border-line sm:grid-cols-4">
+            {([['Páginas', d.pages], ['Publicação', d.year], ['Editora', d.publisher], ['Formato', d.format]] as [string, unknown][]).map(([l, v]) => (
+              <div key={l} className="min-w-0 border-line p-4 sm:border-r sm:last:border-r-0"><div className="serif truncate text-[24px] leading-none">{v ? String(v) : '—'}</div><div className="label mt-2 text-[9px]">{l}</div></div>
+            ))}
           </div>
+          <div className="mt-4 grid max-w-[640px] grid-cols-3 gap-2">
+            {STATUSES.map(([st, label]) => <button key={st} className={`btn min-h-11 ${statusOf(it) === st ? 'btn-ink' : ''}`} disabled={patch.isPending} onClick={() => patch.mutate({ it, data: statusData(st) })}>{label}</button>)}
+          </div>
+          {box && (
+            <div className="mt-6 flex max-w-[640px] flex-wrap items-center gap-5 border border-line bg-surface p-4">
+              {box.spine ? <img src={box.spine} alt="" className="h-20 w-auto" /> : <span aria-hidden className="h-20 w-8" style={{ background: cloth(box.name) }} />}
+              <div className="min-w-0 flex-1">
+                <div className="label text-[9px]">Parte do box</div>
+                <div className="serif mt-1 text-[20px] leading-tight">{box.name} · volume {at + 1} de {volumes.length}</div>
+                <div className="mono mt-2 flex flex-wrap gap-x-5 text-[11px] text-accent">
+                  {volumes[at - 1] && <Link to={`/c/book/item/${volumes[at - 1].id}`} className="hover:underline">← {volumes[at - 1].data.title}</Link>}
+                  {volumes[at + 1] && <Link to={`/c/book/item/${volumes[at + 1].id}`} className="hover:underline">{volumes[at + 1].data.title} →</Link>}
+                </div>
+              </div>
+              <Link to={`/c/book/box/${box.id}`} className="btn">Ver box</Link>
+            </div>
+          )}
           <div className="mt-10 grid gap-8 xl:grid-cols-12">
             <div className="xl:col-span-7">
               <Ficha labelWidth={170} rows={[
@@ -221,7 +268,7 @@ function Livro({ it, onEdit }: { it: Item; onEdit: () => void }) {
         <div className="mt-20">
           <SectionHead title="Na mesma prateleira" aside={[surname(authors[0] ?? ''), tag].filter(Boolean).join(' · ')} />
           <div className="overflow-x-auto pt-5"><div className="shelf w-max min-w-full">
-            {shelf.map((b) => <Link key={b.id} to={`/c/book/item/${b.id}`} className="contents"><Spine item={b} /></Link>)}
+            {shelf.map((b) => <Link key={b.id} to={`/c/book/item/${b.id}`} className="contents"><Spine item={b} on={b.id === it.id} /></Link>)}
           </div></div>
         </div>
       )}

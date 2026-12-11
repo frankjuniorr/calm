@@ -213,6 +213,7 @@ select.input option { background: var(--surface); color: var(--ink); }
 .spine .st, .spine .sa { writing-mode: vertical-rl; transform: rotate(180deg); }
 .spine .st { font-family: var(--font-serif); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spine .sa { font-family: var(--font-mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; opacity: .75; white-space: nowrap; overflow: hidden; max-height: 56px; }
+.spine .bm { position: absolute; top: 0; right: 4px; width: 5px; height: 38px; background: #b4513d; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
 .spine .bd { position: absolute; top: 14px; left: 0; right: 0; height: 3px; background: #e9dfc8; opacity: .85; }
 .shelf { display: flex; align-items: flex-end; gap: 1px; min-height: 320px; border-bottom: 12px solid #4a3d2c; box-shadow: 0 14px 18px -12px rgba(0,0,0,.7); padding: 0 12px; }
 

@@ -6,6 +6,7 @@ import { Logo, ColIcon } from './components/brand'
 import { meta, shortName } from './lib/meta'
 import Home from './pages/Home'
 import CollectionPage from './pages/Collection'
+import { BoxPage } from './pages/Boxes'
 import ItemPage from './pages/ItemPage'
 import Settings from './pages/Settings'
 import SearchPage from './pages/Search'
@@ -90,6 +91,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/c/:col" element={<CollectionHome />} />
+          <Route path="/c/book/box/:id" element={<BoxPage />} />
           <Route path="/c/:col/item/:id" element={<ItemPage />} />
           <Route path="/c/:col/:tab" element={<CollectionPage />} />
           <Route path="/transfer" element={<Navigate to="/settings#transfer" replace />} />
