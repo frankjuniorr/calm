@@ -87,8 +87,7 @@ export function Cropper({ file, title, busy, error, onCancel, onSave }: { file: 
 
 /** Object URL of a blob that has not been sent yet. */
 export function useBlobUrl(blob?: Blob) {
-  // encodeURI leaves a blob: URL as it is and makes plain that no markup can come out of it
-  const url = useMemo(() => (blob ? encodeURI(URL.createObjectURL(blob)) : ''), [blob])
+  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : ''), [blob])
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
   return url
 }
@@ -107,7 +106,8 @@ export function PhotoRow({ label, url, empty = 'sem foto', busy, error, onPick, 
   const [failure, setFailure] = useState('')
   const [size, setSize] = useState('')
   const preview = useBlobUrl(pending)
-  const src = preview || url
+  // the url may be text typed in the cover field: markup characters never reach the page
+  const src = (preview || url)?.replace(/[<>"]/g, encodeURIComponent)
   const file = chosen ?? droppedFile
   const done = () => { setChosen(undefined); onDropDone?.() }
   const save = async (b: Blob) => {
