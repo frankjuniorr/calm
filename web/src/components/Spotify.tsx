@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Play, RefreshCw, X } from 'lucide-react'
 import type { Item } from '../lib/api'
-import { PlayerContext, spotify, usePlayer, useSpotifyLinks, type Track } from '../lib/spotify'
+import { PlayerContext, blockedMessage, spotify, usePlayer, useSpotifyLinks, type Track } from '../lib/spotify'
 
 /* ───────────── embed ───────────── */
 interface Controller {
@@ -162,18 +162,20 @@ export function SpotifyRecord({ item }: { item: Item }) {
   const check = useQuery({ queryKey: ['spotify', 'check', item.id], queryFn: async () => { const l = await spotify.check(item.id); await changed(); return l },
     enabled: configured && !link, retry: false, gcTime: 0 })
   if (!configured) return null
-  if (!link) return check.error ? <p className="meta mt-6">{(check.error as Error).message}</p> : null
+  if (!link && !check.error) return null
   const search = `https://open.spotify.com/search/${encodeURIComponent(String(item.data.title ?? ''))}`
   return (
     <div className="mt-8">
-      {link.album_id ? <Embed key={link.album_id} albumId={link.album_id} height={352} /> : <span className="tag-label">Não encontrado no Spotify</span>}
+      {!link ? <p className="meta">{(check.error as Error).message}</p>
+        : link.album_id ? <Embed key={link.album_id} albumId={link.album_id} height={352} />
+        : <span className="tag-label">Não encontrado no Spotify</span>}
       <div className="meta mt-3 flex flex-wrap justify-between gap-2">
-        <a className="hover:text-accent" href={link.album_id ? `https://open.spotify.com/album/${link.album_id}` : search} target="_blank" rel="noreferrer">
-          {link.album_id ? 'Abrir no Spotify ↗' : 'Procurar no Spotify ↗'}
+        <a className="hover:text-accent" href={link?.album_id ? `https://open.spotify.com/album/${link.album_id}` : search} target="_blank" rel="noreferrer">
+          {link?.album_id ? 'Abrir no Spotify ↗' : 'Procurar no Spotify ↗'}
         </a>
-        <button className="hover:text-ink" onClick={() => setOpen(!open)}>{open ? 'Fechar' : link.album_id ? 'Não é esse disco?' : 'Vincular manualmente'}</button>
+        <button className="hover:text-ink" onClick={() => setOpen(!open)}>{open ? 'Fechar' : link?.album_id ? 'Não é esse disco?' : 'Vincular manualmente'}</button>
       </div>
-      {open && <Chooser id={item.id} linked={!!link.album_id} onDone={() => setOpen(false)} />}
+      {open && <Chooser id={item.id} linked={!!link?.album_id} onDone={() => setOpen(false)} />}
     </div>
   )
 }
@@ -196,20 +198,22 @@ export function SpotifyRefresh() {
   }, [running, qc])
   if (!data?.configured) return null
   const { counts } = data
-  const pending = counts.unchecked + counts.missing
+  const pending = counts.unchecked + counts.retry
+  const blocked = data.blocked_until
   const j = job.data
   const error = (start.error as Error | null)?.message ?? j?.error
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <button type="button" className="btn" disabled={running || start.isPending || !pending} onClick={() => start.mutate('pending')}
-        title="Procura os discos ainda não verificados ou não encontrados">
+      <button type="button" className="btn" disabled={running || start.isPending || !pending || !!blocked} onClick={() => start.mutate('pending')}
+        title="Procura os discos ainda não verificados ou não encontrados há mais de 7 dias">
         <RefreshCw size={14} className={running ? 'animate-spin' : ''} />
         {running ? `Verificando ${j?.done} de ${j?.total}` : `Verificar no Spotify (${pending})`}
       </button>
       {!running && counts.stale > 0 && (
-        <button type="button" className="btn btn-ghost" disabled={start.isPending} onClick={() => start.mutate('stale')}>Reverificar encontrados ({counts.stale})</button>
+        <button type="button" className="btn btn-ghost" disabled={start.isPending || !!blocked} onClick={() => start.mutate('stale')}>Reverificar encontrados ({counts.stale})</button>
       )}
       {!running && !!j?.total && <span role="status" className="meta">{j.found} encontrados · {j.missing} não encontrados</span>}
+      {blocked && <span role="status" className="meta">{blockedMessage(blocked)}</span>}
       {error && <span className="text-[12px] text-[#e8907f]">{error}</span>}
     </div>
   )

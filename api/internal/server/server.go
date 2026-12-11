@@ -51,6 +51,7 @@ func New(st *store.Store, m media.ImageStore) http.Handler {
 	s := &Server{st: st, media: m, books: bookinfo.NewResolver(), idCache: map[string]string{}, wantGone: map[int]time.Time{}}
 	s.spot.newClient = spotify.New
 	ctx := context.Background()
+	s.restoreSpotifyBlock(ctx)
 	if err := st.SeedRegistries(ctx); err != nil {
 		slog.Error("seed registries", "err", err)
 	}
