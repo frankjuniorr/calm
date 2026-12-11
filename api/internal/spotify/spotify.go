@@ -31,6 +31,7 @@ type Client struct {
 	HTTP         *http.Client
 	API, Account string
 	Limit        *ratelimit.Limiter // nil = the shared Spotify budget
+	Gate         *Gate              // blocks requests after a 429
 
 	mu      sync.Mutex
 	token   string
@@ -39,7 +40,7 @@ type Client struct {
 
 func New(id, secret string) *Client {
 	return &Client{ID: id, Secret: secret, HTTP: &http.Client{Timeout: 15 * time.Second},
-		API: "https://api.spotify.com/v1", Account: "https://accounts.spotify.com"}
+		API: "https://api.spotify.com/v1", Account: "https://accounts.spotify.com", Gate: &Gate{}}
 }
 
 type Album struct {
@@ -111,6 +112,10 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized {
 		return "", ErrBadCredentials
 	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		// the accounts service is separate: do not close the Web API gate for it
+		return "", &LimitError{Until: time.Now().Add(max(retryAfter(resp.Header), time.Second))}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("spotify: HTTP %d ao autenticar", resp.StatusCode)
 	}
@@ -139,7 +144,14 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 		limit = ratelimit.Spotify
 	}
 	for attempt := 0; ; attempt++ {
+		if err := c.Gate.Err(); err != nil {
+			return err
+		}
 		if err := limit.Wait(ctx); err != nil {
+			return err
+		}
+		// another request may have been refused while this one waited
+		if err := c.Gate.Err(); err != nil {
 			return err
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -162,13 +174,22 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 		case http.StatusNotFound:
 			return ErrNotFound
 		case http.StatusTooManyRequests:
-			if strings.Contains(string(body), "QUOTA_EXCEEDED") {
-				return ErrQuota // retrying does not help
+			wait := retryAfter(resp.Header)
+			if quotaExceeded(body) { // retrying does not help
+				if wait == 0 {
+					wait = quotaBlock
+				}
+				return c.block(path, wait, true)
 			}
-			if attempt >= 2 {
-				return errors.New("spotify: limite de requisições atingido, tente em alguns minutos")
+			if wait == 0 {
+				wait = time.Second
 			}
-			wait := ratelimit.RetryAfter(resp.Header.Get("Retry-After"), 10*time.Second)
+			if attempt >= maxRetries || wait > maxInlineWait {
+				if attempt >= maxRetries {
+					wait = max(wait, maxInlineWait)
+				}
+				return c.block(path, wait, false)
+			}
 			slog.Warn("spotify rate limited, waiting", "path", path, "wait", wait)
 			if err := ratelimit.Sleep(ctx, wait); err != nil {
 				return err
@@ -187,6 +208,13 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 			return fmt.Errorf("spotify: HTTP %d: %s", resp.StatusCode, msg)
 		}
 	}
+}
+
+func (c *Client) block(path string, wait time.Duration, quota bool) error {
+	until := time.Now().Add(wait)
+	c.Gate.Block(until, quota)
+	slog.Warn("spotify refused requests, blocking", "path", path, "wait", wait, "quota", quota)
+	return &LimitError{Until: until, Quota: quota}
 }
 
 // Search returns up to 10 albums for the query (10 is the API maximum).
