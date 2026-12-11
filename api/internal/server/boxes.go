@@ -50,7 +50,7 @@ func (s *Server) ensureBox(ctx context.Context, name string) string {
 		return b.Name
 	}
 	if _, err := s.st.CreateBox(ctx, store.Box{Name: name}); err != nil {
-		slog.Warn("register box", "name", name, "err", err)
+		slog.Warn("register box", "err", err) // no user text in logs
 	}
 	return name
 }
@@ -321,7 +321,7 @@ func (s *Server) arrangeBox(ctx context.Context, name, moved string, position in
 		if boxPosition(it) != float64(i+1) {
 			it.Data["box_position"] = float64(i + 1)
 			if err := s.saveBook(ctx, it); err != nil {
-				slog.Warn("arrange box", "box", name, "id", it.ID, "err", err)
+				slog.Warn("arrange box", "id", it.ID, "err", err)
 			}
 		}
 	}

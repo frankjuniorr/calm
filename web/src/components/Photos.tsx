@@ -87,7 +87,8 @@ export function Cropper({ file, title, busy, error, onCancel, onSave }: { file: 
 
 /** Object URL of a blob that has not been sent yet. */
 export function useBlobUrl(blob?: Blob) {
-  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : ''), [blob])
+  // encodeURI leaves a blob: URL as it is and makes plain that no markup can come out of it
+  const url = useMemo(() => (blob ? encodeURI(URL.createObjectURL(blob)) : ''), [blob])
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
   return url
 }
