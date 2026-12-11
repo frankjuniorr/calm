@@ -29,6 +29,7 @@ export interface Item {
   collection: string
   data: Record<string, any>
   image: { url: string; thumb: string; cached: boolean; fallback?: string } | null
+  spine?: string
   created_at: string
 }
 export interface Point { label: string; count: number; value?: number }
@@ -92,6 +93,12 @@ export const api = {
   },
   cacheImage: (c: string, id: string, url = '') => req<Item>('POST', `/api/v1/${c}/items/${id}/image`, JSON.stringify({ url }), true),
   removeImage: (c: string, id: string) => req<void>('DELETE', `/api/v1/${c}/items/${id}/image`),
+  uploadSpine: (id: string, file: Blob) => {
+    const fd = new FormData()
+    fd.append('file', file, 'lombada.jpg')
+    return req<Item>('PUT', `/api/v1/book/items/${id}/spine`, fd)
+  },
+  removeSpine: (id: string) => req<void>('DELETE', `/api/v1/book/items/${id}/spine`),
   importFile: (c: string, file: File, dry: boolean) => {
     const fd = new FormData()
     fd.append('file', file)

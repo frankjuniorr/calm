@@ -207,6 +207,8 @@ select.input option { background: var(--surface); color: var(--ink); }
   padding: 26px 0 12px; box-sizing: border-box; border-left: 1px solid rgba(255,255,255,.08); border-right: 1px solid rgba(0,0,0,.3);
   transition: transform .18s ease, filter .18s ease; cursor: pointer;
 }
+.spine-photo { padding: 0; }
+.spine-photo img { display: block; width: auto; max-width: none; }
 .spine:hover, .spine[data-on="true"] { transform: translateY(-14px); filter: brightness(1.12); }
 .spine .st, .spine .sa { writing-mode: vertical-rl; transform: rotate(180deg); }
 .spine .st { font-family: var(--font-serif); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

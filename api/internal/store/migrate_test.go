@@ -41,7 +41,7 @@ func TestMigrateNewDatabase(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := scalar(t, st.db, "PRAGMA user_version"); got != "2" {
+		if got := scalar(t, st.db, "PRAGMA user_version"); got != "3" {
 			t.Fatalf("version %s", got)
 		}
 		_ = st.Close()
@@ -86,6 +86,7 @@ func TestMigrateUnversionedDatabase(t *testing.T) {
 			if got := scalar(t, st.db, "SELECT kind FROM stores"); got != tc.kind {
 				t.Errorf("kind %s, want %s", got, tc.kind)
 			}
+			scalar(t, st.db, "SELECT COUNT(spine_path) FROM items")
 			if n := backups(t, path); n != 1 {
 				t.Errorf("%d backups", n)
 			}

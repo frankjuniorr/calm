@@ -25,6 +25,7 @@ type Item struct {
 	Collection string         `json:"collection"`
 	Data       map[string]any `json:"data"`
 	ImagePath  string         `json:"-"`
+	SpinePath  string         `json:"-"` // photo of a book spine, shown on the shelf
 	CreatedAt  time.Time      `json:"created_at"`
 	UpdatedAt  time.Time      `json:"updated_at"`
 }
@@ -47,19 +48,19 @@ func (s *Store) Close() error { return s.db.Close() }
 // Ping is used by the health check.
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
-const cols = "id, collection, title, purchase_date, price, store, notes, image_url, image_path, attributes, created_at, updated_at"
+const cols = "id, collection, title, purchase_date, price, store, notes, image_url, image_path, spine_path, attributes, created_at, updated_at"
 
 type scanner interface{ Scan(...any) error }
 
 func scan(r scanner) (*Item, error) {
 	var (
-		it                                Item
-		title                             string
-		pd, store, notes, imgURL, imgPath sql.NullString
-		price                             sql.NullFloat64
-		attrs, created, updated           string
+		it                                       Item
+		title                                    string
+		pd, store, notes, imgURL, imgPath, spine sql.NullString
+		price                                    sql.NullFloat64
+		attrs, created, updated                  string
 	)
-	if err := r.Scan(&it.ID, &it.Collection, &title, &pd, &price, &store, &notes, &imgURL, &imgPath, &attrs, &created, &updated); err != nil {
+	if err := r.Scan(&it.ID, &it.Collection, &title, &pd, &price, &store, &notes, &imgURL, &imgPath, &spine, &attrs, &created, &updated); err != nil {
 		return nil, err
 	}
 	it.Data = map[string]any{}
@@ -79,7 +80,7 @@ func scan(r scanner) (*Item, error) {
 	if price.Valid {
 		it.Data["price"] = price.Float64
 	}
-	it.ImagePath = imgPath.String
+	it.ImagePath, it.SpinePath = imgPath.String, spine.String
 	it.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 	it.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updated)
 	return &it, nil
@@ -181,13 +182,13 @@ func (s *Store) Update(ctx context.Context, c *collections.Collection, id string
 	return s.Get(ctx, c.Key, id)
 }
 
-func (s *Store) Delete(ctx context.Context, collection, id string) (imagePath string, err error) {
+func (s *Store) Delete(ctx context.Context, collection, id string) (imagePath, spinePath string, err error) {
 	it, err := s.Get(ctx, collection, id)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	_, err = s.db.ExecContext(ctx, "DELETE FROM items WHERE id=?", id)
-	return it.ImagePath, err
+	return it.ImagePath, it.SpinePath, err
 }
 
 // ImageNameTaken reports whether another item already uses orig/<base>.<any extension>.
@@ -200,6 +201,12 @@ func (s *Store) ImageNameTaken(ctx context.Context, base, exceptID string) bool 
 
 func (s *Store) SetImagePath(ctx context.Context, id, path string) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE items SET image_path=?, updated_at=? WHERE id=?",
+		sql.NullString{String: path, Valid: path != ""}, time.Now().UTC().Format(time.RFC3339Nano), id)
+	return err
+}
+
+func (s *Store) SetSpinePath(ctx context.Context, id, path string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE items SET spine_path=?, updated_at=? WHERE id=?",
 		sql.NullString{String: path, Valid: path != ""}, time.Now().UTC().Format(time.RFC3339Nano), id)
 	return err
 }

@@ -128,6 +128,8 @@ func New(st *store.Store, m media.ImageStore) http.Handler {
 				r.Delete("/", s.deleteItem)
 				r.Post("/image", s.setImage)
 				r.Delete("/image", s.deleteImage)
+				r.Put("/spine", s.setSpine)
+				r.Delete("/spine", s.deleteSpine)
 			})
 		})
 	})
@@ -188,10 +190,14 @@ type imageJSON struct {
 type itemJSON struct {
 	*store.Item
 	Image *imageJSON `json:"image"`
+	Spine string     `json:"spine,omitempty"`
 }
 
 func present(it *store.Item) itemJSON {
 	out := itemJSON{Item: it}
+	if it.SpinePath != "" {
+		out.Spine = "/media/" + it.SpinePath + "?v=" + strconv.FormatInt(it.UpdatedAt.Unix(), 10)
+	}
 	switch {
 	case it.ImagePath != "":
 		// files are named after the item and replaced in place, so the version goes in the URL (media is cached forever)
@@ -428,12 +434,13 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request, merge bool) {
 }
 
 func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request) {
-	path, err := s.st.Delete(r.Context(), col(r).Key, chi.URLParam(r, "id"))
+	path, spine, err := s.st.Delete(r.Context(), col(r).Key, chi.URLParam(r, "id"))
 	if err != nil {
 		s.storeErr(w, err)
 		return
 	}
 	s.media.Remove(path)
+	s.media.Remove(spine)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -506,6 +513,67 @@ func (s *Server) deleteImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.media.Remove(it.ImagePath)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// spineItem loads the book a spine photo belongs to (only books have spines).
+func (s *Server) spineItem(w http.ResponseWriter, r *http.Request) (*store.Item, bool) {
+	if col(r).Key != "book" {
+		fail(w, 404, errors.New("só livros têm lombada"))
+		return nil, false
+	}
+	it, err := s.st.Get(r.Context(), col(r).Key, chi.URLParam(r, "id"))
+	if err != nil {
+		s.storeErr(w, err)
+		return nil, false
+	}
+	return it, true
+}
+
+// setSpine stores the multipart "file" as the photo of the book's spine (already cropped by the client).
+func (s *Server) setSpine(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.spineItem(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, media.MaxBytes+1<<20)
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		fail(w, 400, errors.New("envie o arquivo no campo multipart 'file'"))
+		return
+	}
+	defer file.Close()
+	path, err := s.media.SaveAs(s.itemImageName(r.Context(), col(r), it)+"_lombada", file)
+	if err != nil {
+		fail(w, 422, err)
+		return
+	}
+	if err := s.st.SetSpinePath(r.Context(), it.ID, path); err != nil {
+		if path != it.SpinePath {
+			s.media.Remove(path)
+		}
+		fail(w, 500, err)
+		return
+	}
+	s.media.Replaced(it.SpinePath, path)
+	saved, err := s.st.Get(r.Context(), col(r).Key, it.ID)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, present(saved))
+}
+
+func (s *Server) deleteSpine(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.spineItem(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.SetSpinePath(r.Context(), it.ID, ""); err != nil {
+		fail(w, 500, err)
+		return
+	}
+	s.media.Remove(it.SpinePath)
 	w.WriteHeader(http.StatusNoContent)
 }
 
