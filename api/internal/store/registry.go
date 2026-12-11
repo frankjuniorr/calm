@@ -16,42 +16,6 @@ var (
 	ErrDuplicate = errors.New("já existe um registro com esse nome")
 )
 
-const registrySchema = `
-CREATE TABLE IF NOT EXISTS stores (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '',
-  state TEXT NOT NULL DEFAULT '', instagram TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS labels (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, country TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS authors (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, country TEXT NOT NULL DEFAULT '',
-  image_path TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS artists (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, country TEXT NOT NULL DEFAULT '',
-  image_path TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS options (
-  collection TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY (collection, field, value)
-);
-`
-
-// migrateRegistry adds columns introduced after the first release (errors = already there).
-func migrateRegistry(db *sql.DB) {
-	for _, q := range []string{
-		"ALTER TABLE stores ADD COLUMN kind TEXT NOT NULL DEFAULT 'loja'",
-		"ALTER TABLE stores ADD COLUMN owner TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE stores ADD COLUMN notes TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE stores ADD COLUMN image_path TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE labels ADD COLUMN image_path TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE labels ADD COLUMN discogs_id INTEGER NOT NULL DEFAULT 0",
-	} {
-		_, _ = db.Exec(q)
-	}
-}
-
 func isUnique(err error) bool { return err != nil && strings.Contains(err.Error(), "UNIQUE") }
 
 // ---- stores ----
@@ -393,23 +357,4 @@ func (s *Store) LabelByID(ctx context.Context, id string) (*Label, error) {
 		}
 	}
 	return nil, ErrNotFound
-}
-
-// MarkGiftGivers flags as "amigo" every registered store that appears on a zero-priced vinyl.
-func (s *Store) MarkGiftGivers(ctx context.Context) (int64, error) {
-	r, err := s.db.ExecContext(ctx, `UPDATE stores SET kind='amigo', owner='' WHERE kind != 'amigo' AND name COLLATE NOCASE IN
-		(SELECT store FROM items WHERE collection='vinyl' AND price = 0 AND store IS NOT NULL AND store != '')`)
-	if err != nil {
-		return 0, err
-	}
-	return r.RowsAffected()
-}
-
-// BlankPricesToZero turns missing prices of vinyl into 0 (= gift). Returns how many rows changed.
-func (s *Store) BlankPricesToZero(ctx context.Context) (int64, error) {
-	r, err := s.db.ExecContext(ctx, "UPDATE items SET price = 0 WHERE collection='vinyl' AND price IS NULL")
-	if err != nil {
-		return 0, err
-	}
-	return r.RowsAffected()
 }
