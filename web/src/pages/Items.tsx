@@ -5,10 +5,12 @@ import { fmtDate } from '../lib/format'
 import { noun } from '../lib/meta'
 import { findTrack } from '../lib/tracks'
 import { api, type Collection, type Item, type Stats } from '../lib/api'
-import { dateShort, first, list, money, useRegistry } from '../lib/data'
+import { dateShort, first, list, money, useAll, useRegistry } from '../lib/data'
 import Dropdown from '../components/Dropdown'
 import { CoverPlay, SpotifyRefresh } from '../components/Spotify'
 import { useSpotifyLinks } from '../lib/spotify'
+import { Book3D, Box3D } from '../components/Book3D'
+import { booksIn, boxFor, statusData, statusOf, useBoxes, usePatchBook } from '../lib/books'
 import { BookCover, ComicCover, DeviceImg, Empty, Img, Loading, Sleeve } from '../components/ui'
 import { Dots, Who, WhoList, registryOf } from '../components/Who'
 
@@ -58,6 +60,55 @@ function ReadStamp({ read, col }: { read: unknown; col: string }) {
   return read === true
     ? <span className="stamp shrink-0" style={{ color: col === 'comic' ? '#8DA9D6' : 'var(--accent)' }}>Lido</span>
     : <span className="stamp shrink-0" style={{ color: col === 'comic' ? '#E0604F' : 'var(--faint)' }}>{col === 'comic' ? 'Na pilha' : 'Quero ler'}</span>
+}
+
+/** A book standing in 3D: turns to the front on hover, with quick actions. */
+function Card3D({ it }: { it: Item }) {
+  const patch = usePatchBook()
+  const to = `/c/book/item/${it.id}`
+  return (
+    <div className="group">
+      <div className="relative">
+        <Link to={to} className="block"><Book3D item={it} height={240} hoverFront /></Link>
+        <div className="absolute inset-x-0 bottom-0 flex justify-center gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+          <Link to={to} className="btn !min-h-7 bg-bg !px-2 !text-[11px]">Abrir</Link>
+          <button type="button" className="btn !min-h-7 bg-bg !px-2 !text-[11px]" disabled={patch.isPending} onClick={() => patch.mutate({ it, data: statusData(statusOf(it) === 'read' ? 'want' : 'read') })}>{statusOf(it) === 'read' ? 'Quero ler' : 'Lido'}</button>
+        </div>
+      </div>
+      <div className="mt-3 flex items-start justify-between gap-2">
+        <Link to={to} className="serif line-clamp-2 text-[19px] leading-[1.1]">{it.data.title}</Link>
+        {it.data.read === true && <span className="mono mt-1 shrink-0 text-[10px] uppercase tracking-[.1em] text-accent">lido</span>}
+      </div>
+      <div className="mt-1 truncate text-[12px] text-muted"><WhoList kind="authors" names={list(it.data.authors)} size={16} /></div>
+      <div className="meta mt-1 truncate">{[it.data.year, it.data.publisher].filter(Boolean).join(' · ')}</div>
+      <div className="meta mt-1">{it.image ? '●' : '○'} capa&nbsp;&nbsp;{it.spine ? '●' : '○'} lombada</div>
+    </div>
+  )
+}
+
+/** Gallery grid of books, optionally showing each box as a single object. */
+function BookGrid({ items, flat, grouped, schema, reg, q }: { items: Item[]; flat: boolean; grouped: boolean; schema: Collection; reg: Map<string, number>; q: string }) {
+  const { data: registered } = useBoxes()
+  const { data: all } = useAll('book')
+  const seen = new Set<string>()
+  return (
+    <div className="grid grid-cols-2 gap-x-7 gap-y-12 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+      {items.map((it) => {
+        const box = grouped ? boxFor(registered, it) : undefined
+        if (!box) return flat ? <Card key={it.id} it={it} schema={schema} no={reg.get(it.id)} q={q} /> : <Card3D key={it.id} it={it} />
+        if (seen.has(box.id)) return null
+        seen.add(box.id)
+        const books = booksIn(all?.items ?? [], box.name)
+        return (
+          <Link key={box.id} to={`/c/book/box/${box.id}`} className="block">
+            <Box3D box={box} books={books} height={flat ? 220 : 240} />
+            <div className="serif mt-3 line-clamp-2 text-[19px] leading-[1.1]">{box.name}</div>
+            <div className="mono mt-1 text-[10px] uppercase tracking-[.1em] text-accent">box · {books.length} livros</div>
+          </Link>
+        )
+      })}
+    </div>
+  )
 }
 
 function Card({ it, schema, no, q }: { it: Item; schema: Collection; no?: number; q: string }) {
@@ -182,7 +233,7 @@ function DeviceStrip({ stats, items }: { stats?: Stats; items: Item[] }) {
 
 const VIEWS: Record<string, [string, string][]> = {
   vinyl: [['gallery', 'Galeria'], ['crate', 'Caixotes'], ['catalog', 'Catálogo']],
-  book: [['shelf', 'Estante'], ['gallery', 'Capas'], ['catalog', 'Catálogo']],
+  book: [['shelf', 'Estante'], ['gallery', 'Galeria'], ['catalog', 'Catálogo']],
   comic: [['gallery', 'Capas'], ['series', 'Séries'], ['catalog', 'Catálogo']],
   electronic: [['catalog', 'Registro'], ['gallery', 'Fotos']],
 }
@@ -211,6 +262,10 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
   const pending = sp.get('pending') ?? ''
   const gift = sp.get('gift') ?? ''
   const cover = sp.get('cover') ?? ''
+  const isBook = col === 'book'
+  const spine = isBook ? sp.get('spine') ?? '' : ''
+  const flat = sp.get('v') === 'flat'
+  const grouped = sp.get('boxes') !== '0'
   const { data: spot } = useSpotifyLinks(isVinyl)
   const onSpotify = isVinyl && spot?.configured ? sp.get('spotify') ?? '' : ''
 
@@ -221,8 +276,9 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
     if (gift) p.set('gift', gift)
     if (cover) p.set('cover', cover)
     if (onSpotify) p.set('spotify', onSpotify)
+    if (spine) p.set('spine', spine)
     return p
-  }, [q, sort, page, per, sp, pending, gift, cover, onSpotify])
+  }, [q, sort, page, per, sp, pending, gift, cover, onSpotify, spine])
 
   const { data } = useQuery({ queryKey: ['items', col, params.toString()], queryFn: () => api.items(col, params), placeholderData: keepPreviousData })
   const { data: stats } = useQuery({ queryKey: ['stats', col], queryFn: () => api.stats(col) })
@@ -263,7 +319,7 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
             placeholder={col === 'vinyl' ? 'Álbum, artista, selo, faixa…' : col === 'electronic' ? 'Modelo, marca, série…' : 'Título, autor, editora…'} value={q} onChange={(e) => set('q', e.target.value)} />
         </label>
         {filterFields.map((f) => {
-          const opts = f.type === 'bool' ? ['Sim', 'Não'] : options(f.key)
+          const opts = f.type === 'bool' ? ['Sim', 'Não'] : f.input === 'box' ? f.options ?? [] : options(f.key)
           if (opts.length === 0) return null
           return (
             <Dropdown key={f.key} label={f.label} value={sp.get('f.' + f.key) ?? ''}
@@ -274,6 +330,16 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
         })}
         <Dropdown label={col === 'electronic' ? 'Foto' : 'Capa'} value={cover} onChange={(v) => set('cover', v)}
           options={[{ value: '0', label: 'Sem imagem' }, { value: '1', label: 'Com imagem' }]} />
+        {isBook && <Dropdown label="Lombada" value={spine} onChange={(v) => set('spine', v)} options={[{ value: '0', label: 'Sem foto' }, { value: '1', label: 'Com foto' }]} />}
+        {isBook && view === 'gallery' && (
+          <>
+            <button type="button" className="chip" data-on={grouped} aria-pressed={grouped} onClick={() => set('boxes', grouped ? '0' : '')}>Agrupar boxes</button>
+            <div className="seg">
+              <button type="button" data-on={!flat} onClick={() => set('v', '')}>Livro 3D</button>
+              <button type="button" data-on={flat} onClick={() => set('v', 'flat')}>Capa plana</button>
+            </div>
+          </>
+        )}
         {isVinyl && (
           <>
             <Dropdown label="Situação" value={pending} onChange={(v) => set('pending', v)}
@@ -302,7 +368,9 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
 
       {isVinyl && view === 'gallery' && spot?.configured && <div className="mb-8 flex justify-end"><SpotifyRefresh /></div>}
 
-      {!data ? <Loading /> : data.items.length === 0 ? <Empty>Nada encontrado com esses filtros.</Empty> : view === 'gallery' ? (
+      {!data ? <Loading /> : data.items.length === 0 ? <Empty>Nada encontrado com esses filtros.</Empty> : view === 'gallery' && isBook ? (
+        <BookGrid items={data.items} flat={flat} grouped={grouped} schema={schema} reg={reg} q={q} />
+      ) : view === 'gallery' ? (
         <div className={`grid gap-x-7 gap-y-12 ${col === 'electronic' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6'}`}>
           {data.items.map((it) => <Card key={it.id} it={it} schema={schema} no={reg.get(it.id)} q={q} />)}
         </div>

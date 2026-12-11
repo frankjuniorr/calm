@@ -5,6 +5,7 @@ package collections
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,6 +43,7 @@ const (
 	InStore       = "store"       // dropdown fed by the stores registry
 	InLabel       = "label"       // dropdown fed by the labels registry
 	InPerson      = "person"      // multi dropdown fed by a people registry (authors, artists)
+	InBox         = "box"         // dropdown fed by the boxes registry (can create new values inline)
 )
 
 // Core keys are stored in real columns of the items table, the rest lives in the JSON attributes.
@@ -145,6 +147,9 @@ func (x Field) multi(max int, strict bool) Field {
 	x.Input, x.Max, x.Strict = InMultiSelect, max, strict
 	return x
 }
+
+// box: dropdown of the boxes registry; a new name is registered when the book is saved.
+func (x Field) box() Field              { x.Input = InBox; return x }
 func (x Field) input(kind string) Field { x.Input, x.Strict = kind, true; return x }
 func (x Field) hidden() Field           { x.Hidden = true; return x }
 func (x Field) computed() Field         { x.Computed, x.Hidden = true, true; return x }
@@ -193,6 +198,13 @@ func bookLike(key, label, singular string, extra ...Field) Collection {
 	return Collection{Key: key, Label: label, Singular: singular, Primary: "authors", Fields: fs, Currency: "BRL"}
 }
 
+// with returns a copy of the collection with the fields inserted after the one named after.
+func (c Collection) with(after string, extra ...Field) Collection {
+	i := slices.IndexFunc(c.Fields, func(fl Field) bool { return fl.Key == after })
+	c.Fields = slices.Insert(c.Fields, i+1, extra...)
+	return c
+}
+
 // withInput changes the form widget of one field (bookLike is shared with comics).
 func withInput(c Collection, key, input string) Collection {
 	c.Field(key).Input = input
@@ -204,7 +216,13 @@ var book = withInput(bookLike("book", "Livros", "Livro",
 	f("tags", "Tags", Multi, "tag", "generos").clean().list().filter().multi(3, true).stat(StatTop),
 	f("format", "Formato", Text).clean().filter().sel().stat(StatPie),
 	f("isbn", "ISBN", Text),
-), "authors", InPerson)
+), "authors", InPerson).with(
+	"title", f("subtitle", "Subtítulo", Text, "subtitulo"),
+	f("box", "Box", Text).filter().box(),
+	f("box_position", "Posição no box", Number, "posicao no box"),
+	f("reading", "Lendo", Bool).hidden(),
+	f("favorite", "Favorito", Bool).hidden(),
+)
 
 var comic = bookLike("comic", "Quadrinhos", "HQ",
 	f("tags", "Tags", Multi, "tag").clean().list().filter().multi(3, true).stat(StatTop),

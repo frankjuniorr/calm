@@ -165,7 +165,7 @@ export function Spine({ item, on, onClick, compact }: { item: Item; on?: boolean
   const size = w >= 34 ? 17 : w >= 26 ? 15 : 13
   const surname = first(item.data.authors).split(/\s+/).pop() ?? ''
   const tip = `${title} — ${list(item.data.authors).join(', ')}`
-  const read = item.data.read === true && <i className="bd" aria-hidden />
+  const read = item.data.read === true ? <i className="bd" aria-hidden /> : item.data.reading === true && <i className="bm" aria-hidden />
   // A real photo keeps its own proportions: fixed height (volumes of a set stay level), width follows the picture.
   if (item.spine) {
     return (

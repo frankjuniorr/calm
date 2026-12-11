@@ -9,7 +9,7 @@ export interface Field {
   filter?: boolean
   max?: number
   options?: string[]
-  input?: 'select' | 'multiselect' | 'store' | 'label' | 'person'
+  input?: 'select' | 'multiselect' | 'store' | 'label' | 'person' | 'box'
   strict?: boolean
   hidden?: boolean
   computed?: boolean
@@ -30,6 +30,7 @@ export interface Item {
   data: Record<string, any>
   image: { url: string; thumb: string; cached: boolean; fallback?: string } | null
   spine?: string
+  back?: string
   created_at: string
 }
 export interface Point { label: string; count: number; value?: number }
@@ -93,12 +94,13 @@ export const api = {
   },
   cacheImage: (c: string, id: string, url = '') => req<Item>('POST', `/api/v1/${c}/items/${id}/image`, JSON.stringify({ url }), true),
   removeImage: (c: string, id: string) => req<void>('DELETE', `/api/v1/${c}/items/${id}/image`),
-  uploadSpine: (id: string, file: Blob) => {
+  /** photo of the spine or back cover of a book */
+  uploadSide: (id: string, side: 'spine' | 'back', file: Blob) => {
     const fd = new FormData()
-    fd.append('file', file, 'lombada.jpg')
-    return req<Item>('PUT', `/api/v1/book/items/${id}/spine`, fd)
+    fd.append('file', file, `${side}.jpg`)
+    return req<Item>('PUT', `/api/v1/book/items/${id}/${side}`, fd)
   },
-  removeSpine: (id: string) => req<void>('DELETE', `/api/v1/book/items/${id}/spine`),
+  removeSide: (id: string, side: 'spine' | 'back') => req<void>('DELETE', `/api/v1/book/items/${id}/${side}`),
   importFile: (c: string, file: File, dry: boolean) => {
     const fd = new FormData()
     fd.append('file', file)
@@ -171,6 +173,28 @@ export const registry = {
 }
 
 export interface BookInfo { isbn: string; title?: string; subtitle?: string; authors?: string[]; publisher?: string; year?: number; pages?: number; synopsis?: string; cover_url?: string; cover_source?: string }
+export type BoxSide = 'spine' | 'front' | 'back'
+export interface Box {
+  id: string; name: string; kind: 'box' | 'colecao' | 'estojo'; publisher: string; year: number; authors: string[]; notes: string
+  spine?: string; front?: string; back?: string; created_at: string
+}
+export type BoxInput = Pick<Box, 'name' | 'kind' | 'publisher' | 'year' | 'authors' | 'notes'>
+
+export const boxes = {
+  list: () => req<Box[]>('GET', '/api/v1/registry/boxes'),
+  save: (id: string | undefined, b: BoxInput) =>
+    req<Box>(id ? 'PUT' : 'POST', `/api/v1/registry/boxes${id ? `/${id}` : ''}`, JSON.stringify(b), true),
+  /** `books: true` also deletes the books; by default they stay, only ungrouped */
+  remove: (id: string, books = false) => req<void>('DELETE', `/api/v1/registry/boxes/${id}${books ? '?books=delete' : ''}`),
+  setBooks: (id: string, ids: string[]) => req<void>('PUT', `/api/v1/registry/boxes/${id}/books`, JSON.stringify({ ids }), true),
+  upload: (id: string, side: BoxSide, file: Blob) => {
+    const fd = new FormData()
+    fd.append('file', file, `${side}.jpg`)
+    return req<Box>('PUT', `/api/v1/registry/boxes/${id}/images/${side}`, fd)
+  },
+  removeImage: (id: string, side: BoxSide) => req<void>('DELETE', `/api/v1/registry/boxes/${id}/images/${side}`),
+}
+
 export const books = {
   isbn: (isbn: string, country: string) =>
     req<{ provider: string; book: BookInfo }>('GET', `/api/v1/isbn/${encodeURIComponent(isbn)}?${new URLSearchParams({ country })}`),

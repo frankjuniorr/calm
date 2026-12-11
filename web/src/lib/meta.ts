@@ -33,7 +33,7 @@ export const meta: Record<string, Meta> = {
     tabs: [
       { key: 'shelf', label: 'Estante' }, { key: 'dashboard', label: 'Dashboard' }, { key: 'gallery', label: 'Galeria' },
       { key: 'catalog', label: 'Catálogo' }, { key: 'authors', label: 'Autores' }, { key: 'tags', label: 'Tags' },
-      { key: 'types', label: 'Tipos' }, { key: 'publisher', label: 'Editoras' }, { key: 'lists', label: 'Outras listas' },
+      { key: 'types', label: 'Tipos' }, { key: 'publisher', label: 'Editoras' }, { key: 'boxes', label: 'Boxes' }, { key: 'lists', label: 'Outras listas' },
     ],
   },
   comic: {

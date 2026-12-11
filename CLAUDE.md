@@ -32,6 +32,9 @@ browser ──► calm-web (nginx, :8080, non-root)
 - Collections are declared in Go (`api/internal/collections`): the schema drives validation, the
   `/api/v1/{c}/schema` endpoint, dynamic forms, import/export columns, CLI and dashboards.
   Items live in one `items` table with an `attributes` JSON column.
+- Boxes (books only): `boxes` table; a book belongs to at most one box through its `box` (name) and
+  `box_position` attributes, kept as 1, 2, 3… by the API. Deleting a box keeps its books unless
+  `?books=delete`. API under `/api/v1/registry/boxes`. Reading state is `read` + `reading`.
 - Images: uploaded or cached from a remote `image_url`, stored under `/data/media` with thumbnails.
 - **Pick lists and registries live only in the database** (see below). The code holds the schema
   (which fields are pick lists, single/multi, max, strict), never the values.

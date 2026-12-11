@@ -86,7 +86,7 @@ func TestSpotifyLifecycle(t *testing.T) {
 	check(albumID) // came back
 
 	// deleting the record drops its link
-	if _, _, err := st.Delete(t.Context(), "vinyl", it.ID); err != nil {
+	if _, err := st.Delete(t.Context(), "vinyl", it.ID); err != nil {
 		t.Fatal(err)
 	}
 	if l, err := st.SpotifyLink(t.Context(), it.ID); err != nil || l != nil {

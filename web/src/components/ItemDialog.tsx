@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Book3D, type Face } from './Book3D'
+import { PhotoRow, useBlobUrl } from './Photos'
+import { STATUSES, type Status } from '../lib/books'
 import { IconFrame } from './brand'
 import { useNavigate } from 'react-router-dom'
 import { parseComic, useRegistry } from '../lib/data'
@@ -96,6 +99,8 @@ function Input({ fl, value, onChange, pics, col }: { fl: Field; value: string | 
   switch (fl.input) {
     case 'person': // registered authors/artists; a new name can be typed and is confirmed on save
       return <MultiSelect creatable options={opts} render={(o) => <PersonPic kind={fl.key === 'authors' ? 'authors' : 'artists'} name={o} />} value={str.split(';').map((x) => x.trim()).filter(Boolean)} onChange={(v) => onChange(v.join('; '))} />
+    case 'box':
+      return <Select options={opts} value={str} creatable onChange={onChange} placeholder="Nenhum · escolher ou criar um box" />
     case 'multiselect':
       return <MultiSelect options={opts} max={fl.max || undefined} value={str.split(';').map((x) => x.trim()).filter(Boolean)} onChange={(v) => onChange(v.join('; '))} />
     case 'select':
@@ -158,6 +163,7 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
   // choosing a registered person as the first one fills the country with theirs
   const setField = (key: string, v: string | boolean) => setForm((f) => {
     const n = { ...f, [key]: v }
+    if (key === 'box') n.box_position = '' // a position belongs to the previous box
     if (key === personField?.key && 'country' in n) {
       const first = names(v)[0], before = names(f[key])[0]
       const c = first && first !== before ? known(first)?.country : undefined
@@ -200,6 +206,12 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
   const [loadingRelease, setLoadingRelease] = useState(!!discogsId)
   const [isbnMsg, setIsbnMsg] = useState<{ text: string; google?: string } | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  // books: photos of spine and back cover chosen before the book exists, and the face shown in the preview
+  const [sides, setSides] = useState<{ spine?: Blob; back?: Blob }>({})
+  const [face, setFace] = useState<Face>('3d')
+  const spineUrl = useBlobUrl(sides.spine)
+  const backUrl = useBlobUrl(sides.back)
+  const coverUrl = useBlobUrl(pending ?? undefined)
 
   useEffect(() => { if (item) setForm(toForm(schema, item)) }, [item, schema])
   useEffect(() => {
@@ -225,7 +237,7 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
   }, [discogsId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = () => {
-    for (const k of ['items', 'stats', 'collections', 'overview', 'labels', 'schema', 'stores', 'authors', 'artists']) qc.invalidateQueries({ queryKey: [k] })
+    for (const k of ['items', 'stats', 'collections', 'overview', 'labels', 'schema', 'stores', 'authors', 'artists', 'boxes']) qc.invalidateQueries({ queryKey: [k] })
     if (id) qc.invalidateQueries({ queryKey: ['item', schema.key, id] })
   }
   const save = useMutation({
@@ -234,12 +246,14 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
       for (const fl of schema.fields) data[fl.key] = form[fl.key]
       const saved = id ? await api.update(schema.key, id, data) : await api.create(schema.key, data)
       if (!id && pending) await api.uploadImage(schema.key, saved.id, pending) // an uploaded file wins over the URL
+      if (!id && sides.spine) await api.uploadSide(saved.id, 'spine', sides.spine)
+      if (!id && sides.back) await api.uploadSide(saved.id, 'back', sides.back)
       return saved
     },
     onSuccess: (saved) => {
       refresh()
       const msg = syncMessage((saved as { discogs?: SyncResult }).discogs)
-      if (again && !id) { setForm({ ...toForm(schema), ...preset }); setPending(null); setAgain(false); setErr(''); return }
+      if (again && !id) { setForm({ ...toForm(schema), ...preset }); setPending(null); setSides({}); setAgain(false); setErr(''); return }
       onClose(msg ?? (id ? undefined : `“${String(saved.data.title ?? '')}” cadastrado no arquivo.`))
     },
     onError: (e: Error) => setErr(e.message),
@@ -280,8 +294,10 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
     },
     onSuccess: ({ provider, book, cached }) => {
       const found: Record<string, string> = {}
-      const title = [book.title, book.subtitle].filter(Boolean).join(' - ')
+      const split = 'subtitle' in form
+      const title = split ? book.title : [book.title, book.subtitle].filter(Boolean).join(' - ')
       if (title) found.title = title
+      if (split && book.subtitle) found.subtitle = book.subtitle
       if (book.authors?.length) found.authors = book.authors.join('; ')
       if (book.publisher) found.publisher = book.publisher
       if (book.year) found.year = String(book.year)
@@ -320,6 +336,21 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
     if (id) img.mutate({ upload: f })
     else setPending(f)
   }
+  const side = async (which: 'spine' | 'back', blob?: Blob) => {
+    if (!id) return setSides((s) => ({ ...s, [which]: blob }))
+    await (blob ? api.uploadSide(id, which, blob) : api.removeSide(id, which))
+    refresh()
+  }
+  // three photos dropped together: the narrow one is the spine, then cover and back
+  const dropped = async (files: FileList) => {
+    let hasCover = false
+    for (const f of [...files].filter((x) => x.type.startsWith('image/'))) {
+      const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' })
+      if (bmp.width / bmp.height < 0.35) await side('spine', f)
+      else if (!hasCover) { hasCover = true; onFile(f) } else await side('back', f)
+      bmp.close()
+    }
+  }
   const remoteUrl = typeof form.image_url === 'string' ? form.image_url : ''
   const preview: Item | undefined = item?.image ? item
     : pending ? ({ image: { url: URL.createObjectURL(pending), thumb: URL.createObjectURL(pending), cached: false } } as Item)
@@ -334,6 +365,13 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
 
   const m = meta[schema.key]
   const isComic = schema.key === 'comic'
+  const isBook = schema.key === 'book'
+  const bookPreview: Item = {
+    id: 'preview', collection: 'book', created_at: '',
+    data: { ...form, authors: names(form.authors), pages: Number(form.pages) || 0 },
+    image: pending ? { url: coverUrl, thumb: coverUrl, cached: false } : preview?.image ?? null,
+    spine: sides.spine ? spineUrl : item?.spine, back: sides.back ? backUrl : item?.back,
+  }
   const visible = schema.fields.filter((fl) => !fl.hidden)
   const groups = groupFields(schema.key, visible)
   const nextNo = (reg.size || 0) + 1
@@ -345,7 +383,8 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
     decade ? `Década: ${decade}` : '',
     !form.purchase_date ? 'A caminho (sem data)' : '',
     form.price === '0' ? 'Presente (valor 0)' : '',
-  ].filter(Boolean) : isComic ? [parseComicTitle(form.title)].filter(Boolean) : []
+  ].filter(Boolean) : isComic ? [parseComicTitle(form.title)].filter(Boolean)
+    : isBook ? [`Espessura da lombada: ${form.pages ? `${form.pages} páginas` : '—'}`, 'Contracapa: opcional'] : []
 
   return createPortal(
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -375,8 +414,27 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
         <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
           <div className="grid md:grid-cols-[300px_minmax(0,1fr)]">
             {/* cover column */}
-            <div className="border-b border-line p-6 md:border-b-0 md:border-r md:p-8">
-              {preview ? <div className="relative"><Cover item={preview} schema={schema} className={isComic || schema.key === 'book' ? 'w-full' : 'aspect-square w-full'} />
+            <div className="border-b border-line p-6 md:border-b-0 md:border-r md:p-8"
+              onDragOver={isBook ? (e) => e.preventDefault() : undefined}
+              onDrop={isBook ? (e) => { e.preventDefault(); void dropped(e.dataTransfer.files).catch((x: Error) => setErr(x.message)) } : undefined}>
+              {isBook ? (
+                <>
+                  <div className="label mb-2 text-[9px]">Prévia ao vivo</div>
+                  <div className="bg-surface-2 py-4"><Book3D item={bookPreview} height={250} face={face} drag /></div>
+                  <div className="seg mt-3 w-full">
+                    {([['3d', '3D'], ['front', 'Capa'], ['spine', 'Lombada'], ['back', 'Contracapa']] as [Face, string][]).map(([f, l]) => <button key={f} type="button" className="flex-1 justify-center !px-1" data-on={face === f} onClick={() => setFace(f)}>{l}</button>)}
+                  </div>
+                  <div className="label mb-1 mt-6 text-[10px]">Imagens do livro</div>
+                  <PhotoRow label="Capa" empty="gerada pelo CALM" url={bookPreview.image?.url} busy={img.isPending} onPick={(b) => onFile(new File([b], 'capa.jpg', { type: b.type }))}
+                    onRemove={pending ? () => setPending(null) : item?.image?.cached ? () => img.mutate({ remove: true }) : undefined} />
+                  <PhotoRow label="Lombada" empty="desenhada pelo CALM" url={bookPreview.spine} onPick={(b) => side('spine', b)}
+                    onRemove={() => void side('spine').catch((x: Error) => setErr(x.message))} />
+                  <PhotoRow label="Contracapa · opcional" url={bookPreview.back} onPick={(b) => side('back', b)}
+                    onRemove={() => void side('back').catch((x: Error) => setErr(x.message))} />
+                  <p className="meta mt-3 leading-relaxed">Envie cada foto no seu espaço ou solte as três juntas aqui: o CALM separa a lombada pela proporção. O que faltar é gerado com a cor da prateleira.</p>
+                  <button type="button" className="btn mt-3 w-full" onClick={() => document.getElementById('field-image_url')?.focus()}>Colar URL da capa</button>
+                </>
+              ) : preview ? <div className="relative"><Cover item={preview} schema={schema} className={isComic || schema.key === 'book' ? 'w-full' : 'aspect-square w-full'} />
                   {isVinyl && !form.purchase_date && <span className="mono absolute left-2 top-2 bg-accent px-1.5 py-0.5 text-[9px] uppercase tracking-[.1em] text-on-accent">◷ A caminho</span>}
                   {(remoteUrl && !pending && !item?.image?.cached) && <span className="mono absolute bottom-2 left-2 bg-black/75 px-1.5 py-0.5 text-[9px] text-white">{typeof form.image_source === 'string' && form.image_source ? `capa do ${form.image_source}` : 'link remoto'}</span>}
                 </div>
@@ -384,13 +442,13 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
                   ? <Cover item={{ id: 'new', collection: schema.key, data: { ...form }, image: null, created_at: '' } as Item} schema={schema} className="w-full" />
                   : <div className="hatch grid aspect-square place-items-center border border-dashed border-line"><span className="meta">sem imagem</span></div>}
               <input ref={file} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              {!isBook && <div className="mt-3 grid grid-cols-2 gap-2">
                 <button type="button" className="btn" onClick={() => file.current?.click()} disabled={img.isPending}>
                   {img.isPending ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {pending ? pending.name.slice(0, 10) + '…' : 'Enviar foto'}
                 </button>
                 <button type="button" className="btn" onClick={() => document.getElementById('field-image_url')?.focus()}>Colar URL</button>
-              </div>
-              {item?.image?.cached && <button type="button" className="btn btn-danger mt-2 w-full" onClick={() => img.mutate({ remove: true })}><Trash2 size={14} /> Remover imagem</button>}
+              </div>}
+              {!isBook && item?.image?.cached && <button type="button" className="btn btn-danger mt-2 w-full" onClick={() => img.mutate({ remove: true })}><Trash2 size={14} /> Remover imagem</button>}
               {hasIsbn && (
                 <button type="button" className="btn mt-2 w-full" disabled={(!isbnValue && !str(form.title)) || lookup.isPending}
                   onClick={() => {
@@ -435,13 +493,16 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
                     <span className="h-px flex-1 bg-line" />
                   </legend>
                   <div className="grid gap-x-6 gap-y-5 sm:grid-cols-6">
-                    {g.fields.map((fl) => {
+                    {g.fields.filter((fl) => fl.key !== 'box_position' || !!form.box).map((fl) => {
                       // dropdowns hold buttons: inside a <label>, clicking the field name would trigger the first one
                       const Wrap = fl.input || fl.type === 'bool' ? 'div' : 'label'
                       return (
                         <Wrap key={fl.key} className={span(fl)}>
-                          <span className="label mb-1.5 block text-[10px]">{fl.label}</span>
-                          <Input fl={fl} pics={pics} value={form[fl.key]} onChange={(v) => setField(fl.key, v)} col={schema.key} />
+                          <span className="label mb-1.5 block text-[10px]">{isBook && fl.key === 'read' ? 'Estado' : fl.label}</span>
+                          {isBook && fl.key === 'read'
+                            ? <Seg options={STATUSES} value={form.read ? 'read' : form.reading ? 'reading' : 'want'}
+                                onChange={(v) => setForm((f) => ({ ...f, read: (v as Status) === 'read', reading: v === 'reading' }))} />
+                            : <Input fl={fl} pics={pics} value={form[fl.key]} onChange={(v) => setField(fl.key, v)} col={schema.key} />}
                         </Wrap>
                       )
                     })}
@@ -476,7 +537,7 @@ export default function ItemDialog({ schema, id, discogsId, preset, onClose, onD
 
 const GROUPS: Record<string, [string, string[]][]> = {
   vinyl: [['Identificação', ['title', 'artists', 'country']], ['Edição', ['format', 'label', 'release_year', 'pressing_year', 'genres']], ['Aquisição', ['store', 'price', 'purchase_date']], ['Notas', ['notes', 'image_url']]],
-  book: [['Identificação', ['title', 'authors', 'country', 'isbn']], ['Edição', ['publisher', 'year', 'pages', 'format', 'types', 'tags']], ['Leitura', ['read', 'purchase_date']], ['Notas', ['notes', 'image_url']]],
+  book: [['Obra', ['title', 'subtitle', 'authors', 'country', 'types', 'tags', 'box', 'box_position']], ['Edição', ['publisher', 'isbn', 'year', 'pages', 'format']], ['Leitura', ['read', 'purchase_date', 'notes', 'image_url']]],
   comic: [['Edição', ['title', 'authors', 'publisher', 'universe', 'country', 'tags', 'year', 'pages']], ['Exemplar', ['read', 'purchase_date']], ['Notas', ['notes', 'image_url']]],
   electronic: [['Identificação', ['title', 'brand', 'type', 'category', 'serial']], ['Aquisição', ['store', 'price', 'purchase_date', 'warranty_until', 'owned', 'status']], ['Técnico', ['specs', 'reference_link', 'image_url']], ['Notas', ['notes']]],
 }
@@ -492,7 +553,8 @@ function groupFields(col: string, fields: Field[]): { title: string; fields: Fie
 }
 
 const span = (fl: Field) =>
-  fl.type === 'longtext' || fl.type === 'url' || fl.key === 'title' ? 'sm:col-span-6'
+  fl.type === 'longtext' || fl.type === 'url' || fl.key === 'title' || fl.key === 'subtitle' ? 'sm:col-span-6'
+    : fl.key === 'box' || fl.key === 'box_position' || fl.key === 'read' ? 'sm:col-span-3'
     : fl.input === 'multiselect' || fl.input === 'person' || fl.type === 'multi' ? 'sm:col-span-3'
     : fl.type === 'bool' ? 'sm:col-span-3'
     : fl.input === 'select' && (fl.options?.length ?? 0) > 0 && (fl.options?.length ?? 0) <= 5 && fl.strict ? 'sm:col-span-3'
