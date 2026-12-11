@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,12 +24,16 @@ const (
 	spotifySecretKey = "spotify_client_secret" //nolint:gosec // G101: name of the settings row, not a secret
 	// found albums are verified again after this long, to notice the ones that left Spotify
 	spotifyStale = 90 * 24 * time.Hour
+	// records not found are searched again only after this long, to spare the quota
+	spotifyRetryMissing = 7 * 24 * time.Hour
+	spotifyBlockKey     = "spotify_blocked_until"
 )
 
 type spotifyState struct {
 	mu     sync.Mutex
 	client *spotify.Client // cached to reuse the access token
 	job    spotifyJob
+	gate   spotify.Gate // shared by every client: the quota belongs to the developer account
 	// newClient is replaced in tests
 	newClient func(id, secret string) *spotify.Client
 }
@@ -68,6 +73,39 @@ func (s *Server) spotifyCredentials(ctx context.Context) (id, secret, source str
 	return "", "", ""
 }
 
+// restoreSpotifyBlock keeps a block across restarts, so that a redeploy does not call
+// Spotify before the time it asked for.
+func (s *Server) restoreSpotifyBlock(ctx context.Context) {
+	at, kind, _ := strings.Cut(s.st.Setting(ctx, spotifyBlockKey), " ")
+	if until, err := time.Parse(time.RFC3339, at); err == nil {
+		s.spot.gate.Block(until, kind == "quota")
+	}
+	s.spot.gate.OnBlock = func(until time.Time, quota bool) {
+		v := until.UTC().Format(time.RFC3339)
+		if quota {
+			v += " quota"
+		}
+		if err := s.st.SetSetting(context.Background(), spotifyBlockKey, v); err != nil {
+			slog.Warn("spotify block not saved", "err", err)
+		}
+	}
+}
+
+func (s *Server) newSpotifyClient(id, secret string) *spotify.Client {
+	c := s.spot.newClient(id, secret)
+	c.Gate = &s.spot.gate
+	return c
+}
+
+// blockedUntil is nil when Spotify is accepting requests.
+func (s *Server) blockedUntil() *time.Time {
+	var limit *spotify.LimitError
+	if errors.As(s.spot.gate.Err(), &limit) {
+		return &limit.Until
+	}
+	return nil
+}
+
 func (s *Server) spotifyClient(ctx context.Context) (*spotify.Client, error) {
 	id, secret, _ := s.spotifyCredentials(ctx)
 	if id == "" {
@@ -76,14 +114,18 @@ func (s *Server) spotifyClient(ctx context.Context) (*spotify.Client, error) {
 	s.spot.mu.Lock()
 	defer s.spot.mu.Unlock()
 	if c := s.spot.client; c == nil || c.ID != id || c.Secret != secret {
-		s.spot.client = s.spot.newClient(id, secret)
+		s.spot.client = s.newSpotifyClient(id, secret)
 	}
 	return s.spot.client, nil
 }
 
 func spotifyFail(w http.ResponseWriter, err error) {
 	code := http.StatusBadGateway
+	var limit *spotify.LimitError
 	switch {
+	case errors.As(err, &limit):
+		code = http.StatusTooManyRequests
+		w.Header().Set("Retry-After", strconv.Itoa(max(int(time.Until(limit.Until).Seconds()), 1)))
 	case errors.Is(err, spotify.ErrNoCredentials):
 		code = http.StatusPreconditionFailed
 	case errors.Is(err, store.ErrNotFound):
@@ -94,7 +136,7 @@ func spotifyFail(w http.ResponseWriter, err error) {
 
 func (s *Server) spotifyStatus(w http.ResponseWriter, r *http.Request) {
 	id, _, src := s.spotifyCredentials(r.Context())
-	writeJSON(w, 200, map[string]any{"configured": id != "", "source": src})
+	writeJSON(w, 200, map[string]any{"configured": id != "", "source": src, "blocked_until": s.blockedUntil()})
 }
 
 // spotifySave tests the credentials (token and one search) before storing them.
@@ -111,7 +153,16 @@ func (s *Server) spotifySave(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, errors.New("informe o Client ID e o Client Secret"))
 		return
 	}
-	if _, err := s.spot.newClient(id, secret).Search(r.Context(), "album:test"); err != nil {
+	cl := s.newSpotifyClient(id, secret)
+	if err := cl.Check(r.Context()); err != nil {
+		spotifyFail(w, err)
+		return
+	}
+	// the token proves the credentials; the search catches refusals of the app itself
+	warning := ""
+	if _, err := cl.Search(r.Context(), "album:test"); errors.Is(err, spotify.ErrRateLimited) {
+		warning = "Credenciais válidas e salvas, mas " + err.Error() + "."
+	} else if err != nil {
 		fail(w, 422, err)
 		return
 	}
@@ -121,16 +172,17 @@ func (s *Server) spotifySave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, 200, map[string]any{"configured": true, "source": "settings"})
+	writeJSON(w, 200, map[string]any{"configured": true, "source": "settings", "warning": warning})
 }
 
 func (s *Server) spotifyRemove(w http.ResponseWriter, r *http.Request) {
-	for _, k := range []string{spotifyIDKey, spotifySecretKey} {
+	for _, k := range []string{spotifyIDKey, spotifySecretKey, spotifyBlockKey} {
 		if err := s.st.SetSetting(r.Context(), k, ""); err != nil {
 			fail(w, 500, err)
 			return
 		}
 	}
+	s.spot.gate.Reset() // the next credentials may belong to another account
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -253,7 +305,7 @@ func (s *Server) spotifyLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]store.SpotifyLink{}
-	counts := map[string]int{"found": 0, "missing": 0, "unchecked": 0, "stale": 0}
+	counts := map[string]int{"found": 0, "missing": 0, "unchecked": 0, "stale": 0, "retry": 0}
 	for _, rec := range recs {
 		var stored *store.SpotifyLink
 		if l, ok := links[rec.id]; ok {
@@ -268,6 +320,9 @@ func (s *Server) spotifyLinks(w http.ResponseWriter, r *http.Request) {
 		switch l.AlbumID {
 		case "":
 			counts["missing"]++
+			if time.Since(l.CheckedAt) > spotifyRetryMissing {
+				counts["retry"]++
+			}
 		default:
 			counts["found"]++
 			if time.Since(l.CheckedAt) > spotifyStale {
@@ -276,7 +331,7 @@ func (s *Server) spotifyLinks(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	id, _, _ := s.spotifyCredentials(r.Context())
-	writeJSON(w, 200, map[string]any{"configured": id != "", "links": out, "counts": counts})
+	writeJSON(w, 200, map[string]any{"configured": id != "", "links": out, "counts": counts, "blocked_until": s.blockedUntil()})
 }
 
 func (s *Server) spotifyProgress(w http.ResponseWriter, _ *http.Request) {
@@ -286,7 +341,7 @@ func (s *Server) spotifyProgress(w http.ResponseWriter, _ *http.Request) {
 }
 
 // spotifyRefresh starts a background job. scope "pending" (default) searches the records
-// never checked or not found; "stale" verifies the ones found long ago.
+// never checked or not found a while ago; "stale" verifies the ones found long ago.
 func (s *Server) spotifyRefresh(w http.ResponseWriter, r *http.Request) {
 	cl, err := s.spotifyClient(r.Context())
 	if err != nil {
@@ -298,6 +353,10 @@ func (s *Server) spotifyRefresh(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, err)
 		return
 	}
+	if err := s.spot.gate.Err(); err != nil {
+		spotifyFail(w, err)
+		return
+	}
 	stale := r.URL.Query().Get("scope") == "stale"
 	var todo []record
 	for _, rec := range recs {
@@ -307,7 +366,7 @@ func (s *Server) spotifyRefresh(w http.ResponseWriter, r *http.Request) {
 		}
 		l := current(stored, rec)
 		found := l != nil && l.AlbumID != ""
-		if (stale && found && time.Since(l.CheckedAt) > spotifyStale) || (!stale && !found) {
+		if (stale && found && time.Since(l.CheckedAt) > spotifyStale) || (!stale && !found && (l == nil || time.Since(l.CheckedAt) > spotifyRetryMissing)) {
 			todo = append(todo, rec)
 		}
 	}
@@ -344,7 +403,7 @@ func (s *Server) runSpotifyJob(cl *spotify.Client, todo []record) {
 		}
 		s.spot.mu.Unlock()
 		// stop instead of hammering a service that is refusing us
-		if errors.Is(err, spotify.ErrQuota) || errors.Is(err, spotify.ErrBadCredentials) || failures >= 5 {
+		if errors.Is(err, spotify.ErrRateLimited) || errors.Is(err, spotify.ErrBadCredentials) || failures >= 5 {
 			break
 		}
 	}
@@ -411,7 +470,9 @@ func (s *Server) spotifyLink(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, errors.New("cole o link de um álbum do Spotify"))
 		return
 	}
-	if _, err := cl.Album(r.Context(), id); err != nil {
+	// while blocked the link is saved unverified: the embed player does not use the API,
+	// and the periodic recheck drops it later if the album does not exist
+	if _, err := cl.Album(r.Context(), id); err != nil && !errors.Is(err, spotify.ErrRateLimited) {
 		spotifyFail(w, err)
 		return
 	}

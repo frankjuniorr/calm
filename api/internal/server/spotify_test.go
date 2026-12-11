@@ -93,3 +93,55 @@ func TestSpotifyLifecycle(t *testing.T) {
 		t.Fatalf("link survived: %v %v", l, err)
 	}
 }
+
+func TestSpotifySaveWhileBlocked(t *testing.T) {
+	searches := 0
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/token" {
+			_, _ = w.Write([]byte(`{"access_token":"t","expires_in":3600}`))
+			return
+		}
+		searches++
+		w.Header().Set("Retry-After", "86400")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer fake.Close()
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "calm.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	start := func() *Server {
+		s := &Server{st: st}
+		s.spot.newClient = func(id, secret string) *spotify.Client {
+			c := spotify.New(id, secret)
+			c.API, c.Account, c.Limit = fake.URL, fake.URL, ratelimit.New(time.Millisecond, 100)
+			return c
+		}
+		s.restoreSpotifyBlock(t.Context())
+		return s
+	}
+	save := func(s *Server) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		body := strings.NewReader(`{"client_id":"id","client_secret":"secret"}`)
+		s.spotifySave(w, httptest.NewRequest(http.MethodPut, "/settings/spotify", body))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "tente de novo em 24 h") {
+			t.Fatalf("save = %d %s", w.Code, w.Body)
+		}
+	}
+	save(start())
+	if st.Setting(t.Context(), spotifySecretKey) != "secret" {
+		t.Fatal("credentials not saved")
+	}
+	// after a restart the block still holds: no new request
+	s := start()
+	if s.blockedUntil() == nil {
+		t.Fatal("block lost")
+	}
+	save(s)
+	if searches != 1 {
+		t.Fatalf("searches = %d, want 1", searches)
+	}
+}

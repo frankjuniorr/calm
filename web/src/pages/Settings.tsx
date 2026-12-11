@@ -121,6 +121,7 @@ function SpotifyCard() {
         {st?.configured && st.source === 'settings' && <button type="button" className="btn btn-ghost min-h-[42px]" onClick={async () => (await confirm({ title: 'Remover credenciais do Spotify?', message: 'O player e a busca no Spotify somem até você cadastrar de novo. Os discos já vinculados continuam guardados.', confirmLabel: 'Remover', danger: true })) && remove.mutate()}>Remover</button>}
       </form>
       {save.error && <p className="mt-3 text-[13px] text-[#e8907f]">{save.error.message}</p>}
+      {save.data?.warning && <p role="status" className="mt-3 text-[13px] text-muted">{save.data.warning}</p>}
       {st?.source === 'env' && <p className="meta mt-3">Credenciais vindas das variáveis CALM_SPOTIFY_CLIENT_ID e CALM_SPOTIFY_CLIENT_SECRET do servidor.</p>}
       <p className="meta mt-3">Crie um app em developer.spotify.com/dashboard (exige Premium). Os valores ficam no banco do CALM e não voltam a ser exibidos.</p>
       <div className="mt-4"><SpotifyRefresh /></div>
