@@ -8,6 +8,7 @@ import { flag } from '../lib/flags'
 import { parseTracklist } from '../lib/tracks'
 import { buildSeries, dateShort, first, hash, list, money, parseComic, useAll, useRegistry } from '../lib/data'
 import { BookCover, ComicCover, DeviceImg, Ficha, Img, Loading, SectionHead, Sleeve, Spine } from '../components/ui'
+import SpinePhoto from '../components/SpinePhoto'
 import Markdown from '../components/Markdown'
 import { SpotifyRecord } from '../components/Spotify'
 import ItemDialog from '../components/ItemDialog'
@@ -183,6 +184,7 @@ function Livro({ it, onEdit }: { it: Item; onEdit: () => void }) {
             {it.image ? 'Capa cadastrada. ' : 'Sem imagem cadastrada, o CALM compõe uma capa tipográfica com título, autoria, editora e ano. '}
             <button className="underline hover:text-ink" onClick={img.pick} disabled={img.busy}>{img.busy ? 'Enviando…' : it.image ? 'Trocar foto' : 'Enviar uma foto'}</button>
           </p>
+          <SpinePhoto item={it} />
         </div>
         <div className="lg:col-span-8">
           <div className="flex items-start justify-between gap-4">

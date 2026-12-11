@@ -164,10 +164,21 @@ export function Spine({ item, on, onClick, compact }: { item: Item; on?: boolean
   const Tag = compact ? 'span' : 'button'
   const size = w >= 34 ? 17 : w >= 26 ? 15 : 13
   const surname = first(item.data.authors).split(/\s+/).pop() ?? ''
+  const tip = `${title} — ${list(item.data.authors).join(', ')}`
+  const read = item.data.read === true && <i className="bd" aria-hidden />
+  // A real photo keeps its own proportions: fixed height (volumes of a set stay level), width follows the picture.
+  if (item.spine) {
+    return (
+      <Tag type={compact ? undefined : 'button'} className="spine spine-photo" data-on={on} onClick={onClick} title={tip}>
+        <img src={item.spine} alt={tip} style={{ height: compact ? 228 : 300 }} />
+        {read}
+      </Tag>
+    )
+  }
   return (
-    <Tag type={compact ? undefined : 'button'} className="spine" data-on={on} onClick={onClick} title={`${title} — ${list(item.data.authors).join(', ')}`}
+    <Tag type={compact ? undefined : 'button'} className="spine" data-on={on} onClick={onClick} title={tip}
       style={{ width: w, height: h, background: CLOTH[hash(title) % CLOTH.length] }}>
-      {item.data.read === true && <i className="bd" aria-hidden />}
+      {read}
       <span className="st" style={{ fontSize: size, maxHeight: h - 104 }}>{title}</span>
       <span className="sa">{surname}</span>
     </Tag>
