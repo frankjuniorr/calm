@@ -114,7 +114,8 @@ Web only: `cd web && npm ci && npm run lint && npm run typecheck && npm run buil
 - `release.yml` (tag `v*`): Trivy gate → multi-arch push to GHCR (`X.Y.Z`, `X.Y`, `latest`) with SBOM
   and provenance → cosign keyless signing → build provenance attestation → GitHub Release.
 - `scan-images.yml`: weekly Trivy scan of the published `latest` images.
-- Dependabot: gomod, npm, docker, github-actions (weekly, grouped).
+- Renovate (`renovate.json`): gomod (including the `go` directive and `go.work`), npm, docker,
+  github-actions (weekly, grouped).
 
 ## Conventions
 
@@ -123,7 +124,7 @@ Web only: `cd web && npm ci && npm run lint && npm run typecheck && npm run buil
   User-facing error strings are Portuguese and may start with a proper noun (ST1005 disabled).
 - **Web**: TypeScript strict; lint with **oxlint** (`web/.oxlintrc.json`). typescript-eslint does not
   support the TypeScript 7 native compiler used here, so ESLint is not used.
-- **Docker**: base images pinned by tag **and** digest; Dependabot bumps them. Build stages run on
+- **Docker**: base images pinned by tag **and** digest; Renovate bumps them. Build stages run on
   `$BUILDPLATFORM` (cross-compile) so multi-arch builds stay fast. Runtime images are non-root
   (api uid 10001, web uid 10101), run fine with `read_only: true` + tmpfs `/tmp`.
 - **GitHub Actions**: every `uses:` pinned to a full commit SHA with a `# vX.Y.Z` comment;
