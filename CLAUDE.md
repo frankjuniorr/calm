@@ -122,6 +122,10 @@ Web only: `cd web && npm ci && npm run lint && npm run typecheck && npm run buil
 - **Go**: `gofmt`; lint config in `.golangci.yml` (shared by both modules, run with
   `--config ../.golangci.yml`). Table-driven tests; SQLite in temp dirs. No CGO.
   User-facing error strings are Portuguese and may start with a proper noun (ST1005 disabled).
+- **Database migrations**: numbered SQL files in `api/internal/store/migrations` (`NNNN_name.sql`),
+  embedded in the binary; version in SQLite `PRAGMA user_version`, one transaction each, automatic
+  `calm.db.v<N>-<timestamp>.bak` before applying. Never edit a released file; no down migrations
+  (restore the backup). A database newer than the binary is refused.
 - **Web**: TypeScript strict; lint with **oxlint** (`web/.oxlintrc.json`). typescript-eslint does not
   support the TypeScript 7 native compiler used here, so ESLint is not used.
 - **Docker**: base images pinned by tag **and** digest; Renovate bumps them. Build stages run on

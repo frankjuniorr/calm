@@ -29,36 +29,16 @@ type Item struct {
 	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
-const schema = `
-CREATE TABLE IF NOT EXISTS items (
-  id TEXT PRIMARY KEY,
-  collection TEXT NOT NULL,
-  title TEXT NOT NULL,
-  purchase_date TEXT,
-  price REAL,
-  store TEXT,
-  notes TEXT,
-  image_url TEXT,
-  image_path TEXT,
-  attributes TEXT NOT NULL DEFAULT '{}',
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_items_collection ON items(collection, title COLLATE NOCASE);
-CREATE INDEX IF NOT EXISTS idx_items_purchase ON items(collection, purchase_date);
-`
-
 func Open(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: single writer, keeps things simple and safe
-	if _, err := db.Exec(schema + registrySchema + spotifySchema); err != nil {
-		return nil, err
+	if err := migrate(db, path); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	migrateRegistry(db)
 	return &Store{db: db}, nil
 }
 

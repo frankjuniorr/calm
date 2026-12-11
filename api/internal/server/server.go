@@ -62,7 +62,6 @@ func New(st *store.Store, m media.ImageStore) http.Handler {
 		}
 	}
 	s.backfill(ctx)
-	s.migrateGifts(ctx)
 	go func() { s.cacheAllImages(); s.backfillTracklists() }()
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer, middleware.Compress(5))
@@ -1265,22 +1264,6 @@ func (s *Server) isbnLookup(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---- gifts and image cache ----
-
-// migrateGifts runs once: blank vinyl prices become 0 (gift) and their givers become "amigo".
-func (s *Server) migrateGifts(ctx context.Context) {
-	const flag = "migrated_gifts_v1"
-	if s.st.Setting(ctx, flag) != "" {
-		return
-	}
-	n, err1 := s.st.BlankPricesToZero(ctx)
-	m, err2 := s.st.MarkGiftGivers(ctx)
-	if err1 != nil || err2 != nil {
-		slog.Error("migrate gifts", "err", errors.Join(err1, err2))
-		return
-	}
-	slog.Info("gifts migrated", "prices_zeroed", n, "stores_marked_friend", m)
-	_ = s.st.SetSetting(ctx, flag, "1")
-}
 
 // itemImageName names an item picture "title_primary" (book: nome-do-livro_nome-do-autor; vinyl:
 // album_artist; electronics: model_brand). Only the first primary value is used. A name already

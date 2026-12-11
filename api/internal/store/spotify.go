@@ -8,16 +8,6 @@ import (
 )
 
 // Only the album id and the outcome of the last check are kept: no Spotify metadata or art.
-const spotifySchema = `
-CREATE TABLE IF NOT EXISTS spotify_links (
-  item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
-  album_id TEXT NOT NULL DEFAULT '',
-  manual INTEGER NOT NULL DEFAULT 0,
-  query TEXT NOT NULL DEFAULT '',
-  rejected TEXT NOT NULL DEFAULT '',
-  checked_at TEXT NOT NULL
-);
-`
 
 // SpotifyLink is the state of one record: an empty AlbumID means "not found".
 type SpotifyLink struct {
