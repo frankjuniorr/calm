@@ -147,7 +147,7 @@ Use `--dry-run` na CLI ou "Pré-visualizar" na UI.
 | `scan-images.yml` | semanal | Trivy nas imagens `latest` publicadas |
 
 Todas as actions estão fixadas por SHA de commit, com `permissions` mínimas por job.
-A pipeline usa **só o `GITHUB_TOKEN`** — não há secrets no repositório. Dependabot atualiza Go,
+A pipeline usa **só o `GITHUB_TOKEN`** — não há secrets no repositório. Renovate atualiza Go,
 npm, imagens base e actions semanalmente (agrupado).
 
 ## Release
