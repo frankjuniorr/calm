@@ -104,7 +104,7 @@ just test               # go test -race -cover (api, cli)
 just lint               # go vet + golangci-lint (api, cli) + oxlint + tsc (web)
 just scan               # gitleaks, trivy fs, govulncheck, npm audit (skips tools not installed)
 just scan-images        # build both images locally + trivy image
-just release X.Y.Z      # checkout main + pull, tag vX.Y.Z, push, wait for the Release workflow, print the URL
+just release X.Y.Z      # checkout main + pull, CHANGELOG.md, tag vX.Y.Z, push, wait for the Release workflow, print the URL
 ```
 
 **Rule: local tests run ONLY through Docker (`just local`), never with `npm run dev`, Vite or `go run`.
@@ -119,7 +119,8 @@ Web checks only (no running the app): `cd web && npm ci && npm run lint && npm r
   hadolint, actionlint, gitleaks (full history), Trivy fs (SARIF), dependency review, image build + Trivy.
 - `codeql.yml`: Go, JS/TS and Actions (push, PR, weekly).
 - `release.yml` (tag `v*`): Trivy gate → multi-arch push to GHCR (`X.Y.Z`, `X.Y`, `latest`) with SBOM
-  and provenance → cosign keyless signing → build provenance attestation → GitHub Release.
+  and provenance → cosign keyless signing → build provenance attestation → GitHub Release (shared workflow
+  in `frankjuniorr/github-pipelines`: AI summary, image digests, commit list).
 - `scan-images.yml`: weekly Trivy scan of the published `latest` images.
 - Renovate (`renovate.json`): gomod (including the `go` directive and `go.work`), npm, docker,
   github-actions (weekly, grouped).

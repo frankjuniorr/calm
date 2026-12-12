@@ -150,14 +150,15 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
-  github-release:
-    name: GitHub Release
+  image-notes:
+    name: Image notes
     needs: [verify, image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write # create the release
       packages: read # read image digests from GHCR
+    outputs:
+      body: ${{ steps.notes.outputs.body }}
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -165,21 +166,20 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create release
+      - name: Write the image table
+        id: notes
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.verify.outputs.version }}
-          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
           OWNER: ${{ github.repository_owner }}
         run: |
           owner="${OWNER,,}"
           digest() { docker buildx imagetools inspect "${REGISTRY}/${owner}/calm-$1:${VERSION}" --format '{{.Manifest.Digest}}'; }
           DIGEST_API="$(digest api)"
           DIGEST_WEB="$(digest web)"
-          notes="$(mktemp)"
-          cat > "$notes" <<NOTES
+          {
+          echo "body<<NOTES_EOF"
+          cat <<NOTES
           ## Images
 
           | Image | Digest |
@@ -197,6 +197,15 @@ jobs:
           gh attestation verify oci://ghcr.io/${owner}/calm-web:${VERSION} --repo ${GH_REPO}
           \`\`\`
           NOTES
-          flags=(--verify-tag --generate-notes --title "$TAG" --notes-file "$notes")
-          if [[ "$PRERELEASE" == "true" ]]; then flags+=(--prerelease); else flags+=(--latest); fi
-          gh release create "$TAG" "${flags[@]}"
+          echo "NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  github-release:
+    needs: image-notes
+    permissions:
+      contents: write # create the release
+    uses: frankjuniorr/github-pipelines/.github/workflows/release.yml@83ab58939a01861643da052fc12be425e8800242 # v1.2.0
+    with:
+      extra-notes: ${{ needs.image-notes.outputs.body }}
+    secrets:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }} # optional: AI summary

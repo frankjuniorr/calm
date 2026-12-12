@@ -143,11 +143,11 @@ Use `--dry-run` na CLI ou "Pré-visualizar" na UI.
 |---|---|---|
 | `ci.yml` | PR e push na `main` | golangci-lint, `go vet`, `go test -race -cover`, govulncheck; web: `npm ci`, oxlint, `tsc`, build, `npm audit`; hadolint; actionlint; gitleaks (histórico completo); Trivy fs (vuln/misconfig/secret, SARIF); dependency review (PR); build das duas imagens sem push + Trivy image |
 | `codeql.yml` | PR, push na `main`, semanal | CodeQL para Go, JavaScript/TypeScript e Actions |
-| `release.yml` | tag `v*` | valida a tag (semver, commit na `main`), Trivy como gate, build multi-arch e push no GHCR, SBOM + proveniência, assinatura cosign keyless, attestation, GitHub Release |
+| `release.yml` | tag `v*` | valida a tag (semver, commit na `main`), Trivy como gate, build multi-arch e push no GHCR, SBOM + proveniência, assinatura cosign keyless, attestation, GitHub Release (workflow compartilhado do [github-pipelines](https://github.com/frankjuniorr/github-pipelines): resumo por IA + commits) |
 | `scan-images.yml` | semanal | Trivy nas imagens `latest` publicadas |
 
 Todas as actions estão fixadas por SHA de commit, com `permissions` mínimas por job.
-A pipeline usa **só o `GITHUB_TOKEN`** — não há secrets no repositório. Renovate atualiza Go,
+A pipeline usa o `GITHUB_TOKEN`; o único secret é o `OPENROUTER_API_KEY`, opcional, para o resumo do release. Renovate atualiza Go,
 npm, imagens base e actions semanalmente (agrupado).
 
 ## Release
@@ -156,8 +156,8 @@ npm, imagens base e actions semanalmente (agrupado).
 just release 1.2.3
 ```
 
-Exige semver, árvore limpa, estar na `main` e sincronizado com `origin/main`. Cria a tag anotada
-`v1.2.3` e faz push; o workflow `release.yml` publica `calm-api` e `calm-web` com as tags `1.2.3`,
+Exige semver e árvore limpa; muda para a `main` e sincroniza. Atualiza o `CHANGELOG.md`, commita, cria a
+tag anotada `v1.2.3` e faz push; o workflow `release.yml` publica `calm-api` e `calm-web` com as tags `1.2.3`,
 `1.2` e `latest`. Pré-releases (`1.3.0-rc.1`) não movem `latest`.
 
 Verificar uma imagem:

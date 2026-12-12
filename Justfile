@@ -121,7 +121,7 @@ scan-images:
 
 # --- release --------------------------------------------------------------
 
-# (run `just local` and test in the browser first) full release: main, pull, tag, push tag, wait for the Release workflow, print the URL
+# (run `just local` and test in the browser first) full release: main, pull, CHANGELOG.md, tag, push, wait for the Release workflow, print the URL
 release VERSION:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -135,12 +135,27 @@ release VERSION:
     echo "==> switching to main and pulling"
     git checkout main
     git pull --ff-only origin main
-    git fetch --quiet --tags origin
+    git fetch --quiet --force --tags origin
     ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "error: tag $tag already exists"; exit 1; }
+
+    echo "==> updating CHANGELOG.md"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    if [[ -f cliff.toml ]]; then
+      cp cliff.toml "$tmp/cliff.toml"
+    else
+      curl -fsSL -o "$tmp/cliff.toml" \
+        https://raw.githubusercontent.com/frankjuniorr/github-pipelines/v1/actions/release-notes/cliff.toml
+    fi
+    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/app" -v "$tmp/cliff.toml:/cliff.toml:ro" \
+      orhunp/git-cliff:2.14.2@sha256:1e696a381a1b0366bb6ccbb6bd4e50e73473fda88eab3a757b95e0d0d66c9531 \
+      --config /cliff.toml --tag "$tag" --output /app/CHANGELOG.md
+    git add CHANGELOG.md
+    git commit -m "🔖 chore(release): $tag"
 
     echo "==> tagging $tag at $(git rev-parse --short HEAD) and pushing"
     git tag -a "$tag" -m "CALM $tag"
-    git push origin "$tag"
+    git push --atomic origin main "$tag"
 
     echo "==> waiting for the Release workflow (Trivy gate, images, SBOM, cosign, GitHub Release)"
     run=""
