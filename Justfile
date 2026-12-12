@@ -121,8 +121,7 @@ scan-images:
 
 # --- release --------------------------------------------------------------
 
-# (test the change with `just local` first, see rule above)
-# tag vVERSION on main and push it; CI builds, scans, signs and publishes the images
+# (run `just local` and test in the browser first) full release: main, pull, tag, push tag, wait for the Release workflow, print the URL
 release VERSION:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -130,12 +129,28 @@ release VERSION:
     [[ "$v" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]] \
       || { echo "error: '$v' is not semver (X.Y.Z or X.Y.Z-rc.N)"; exit 1; }
     tag="v$v"
-    [[ "$(git rev-parse --abbrev-ref HEAD)" == "main" ]] || { echo "error: not on main"; exit 1; }
-    [[ -z "$(git status --porcelain)" ]] || { echo "error: working tree is not clean"; exit 1; }
-    git fetch --quiet --tags origin main
-    [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] \
-      || { echo "error: local main differs from origin/main (pull/push first)"; exit 1; }
+    command -v gh >/dev/null || { echo "error: gh (GitHub CLI) is required"; exit 1; }
+    [[ -z "$(git status --porcelain)" ]] || { echo "error: working tree is not clean (commit or stash first)"; exit 1; }
+
+    echo "==> switching to main and pulling"
+    git checkout main
+    git pull --ff-only origin main
+    git fetch --quiet --tags origin
     ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "error: tag $tag already exists"; exit 1; }
+
+    echo "==> tagging $tag at $(git rev-parse --short HEAD) and pushing"
     git tag -a "$tag" -m "CALM $tag"
     git push origin "$tag"
-    echo "pushed $tag - follow the Release workflow in GitHub Actions"
+
+    echo "==> waiting for the Release workflow (Trivy gate, images, SBOM, cosign, GitHub Release)"
+    run=""
+    for _ in $(seq 1 30); do
+      run="$(gh run list --workflow release.yml --branch "$tag" --limit 1 --json databaseId -q '.[0].databaseId // empty')"
+      [[ -n "$run" ]] && break
+      sleep 2
+    done
+    [[ -n "$run" ]] || { echo "error: Release workflow did not start; check GitHub Actions"; exit 1; }
+    gh run watch "$run" --exit-status || { echo "error: Release workflow failed: gh run view $run --log-failed"; exit 1; }
+
+    echo "==> released $tag"
+    gh release view "$tag" --json url -q .url

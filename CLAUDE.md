@@ -104,7 +104,7 @@ just test               # go test -race -cover (api, cli)
 just lint               # go vet + golangci-lint (api, cli) + oxlint + tsc (web)
 just scan               # gitleaks, trivy fs, govulncheck, npm audit (skips tools not installed)
 just scan-images        # build both images locally + trivy image
-just release X.Y.Z      # annotated tag vX.Y.Z on main + push → Release workflow
+just release X.Y.Z      # checkout main + pull, tag vX.Y.Z, push, wait for the Release workflow, print the URL
 ```
 
 **Rule: local tests run ONLY through Docker (`just local`), never with `npm run dev`, Vite or `go run`.
@@ -141,7 +141,7 @@ Web checks only (no running the app): `cd web && npm ci && npm run lint && npm r
 - **GitHub Actions**: every `uses:` pinned to a full commit SHA with a `# vX.Y.Z` comment;
   `permissions: {}` at the top and least privilege per job; `concurrency` set; `persist-credentials: false`.
 - Commits: Conventional Commits (`feat:`, `fix:`, `build(deps):`, `ci:` ...).
-- Releases only via `just release` (semver, clean tree, on main, in sync with origin).
+- Releases only via `just release X.Y.Z` (semver, clean tree): it switches to main, pulls, tags, pushes the tag, waits for the Release workflow and prints the release URL.
 
 ## Secrets
 
