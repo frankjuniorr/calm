@@ -91,79 +91,24 @@ jobs:
       - name: npm audit (runtime deps, high+)
         run: npm audit --omit=dev --audit-level=high
 
+  # hadolint, actionlint, gitleaks and Trivy: shared workflows from frankjuniorr/github-pipelines
   lint-meta:
     name: Dockerfiles & workflows
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: hadolint api/Dockerfile
-        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
-        with:
-          dockerfile: api/Dockerfile
-          config: .hadolint.yaml
-      - name: hadolint web/Dockerfile
-        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
-        with:
-          dockerfile: web/Dockerfile
-          config: .hadolint.yaml
-      - name: actionlint
-        run: |
-          docker run --rm -v "$PWD:/repo:ro" -w /repo \
-            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+    uses: frankjuniorr/github-pipelines/.github/workflows/lint.yml@9a824760c0cfdcc3247c8ffc6c7009222b7611bc # v1.3.0
+    with:
+      hadolint-dockerfiles: api/Dockerfile web/Dockerfile
+      hadolint-config: .hadolint.yaml
 
-  gitleaks:
-    name: Secrets (gitleaks, full history)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: gitleaks git
-        run: |
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \
-            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-            git --redact --verbose --exit-code 1 /repo
-
-  trivy-fs:
-    name: Trivy (filesystem)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  security:
+    name: Security
     permissions:
       contents: read
       security-events: write # SARIF upload
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Trivy fs (vuln + misconfig + secret)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          version: ${{ env.TRIVY_VERSION }}
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln,misconfig,secret
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          skip-dirs: web/node_modules,web/dist
-          format: sarif
-          output: trivy-fs.sarif
-          limit-severities-for-sarif: true
-          exit-code: "1"
-      - name: Upload SARIF
-        if: ${{ !cancelled() && hashFiles('trivy-fs.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          sarif_file: trivy-fs.sarif
-          category: trivy-fs
+    uses: frankjuniorr/github-pipelines/.github/workflows/security-scan.yml@9a824760c0cfdcc3247c8ffc6c7009222b7611bc # v1.3.0
+    with:
+      trivy-skip-dirs: web/node_modules,web/dist
 
   dependency-review:
     name: Dependency review
