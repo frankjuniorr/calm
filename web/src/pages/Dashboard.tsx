@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, brl, type Collection, type Item, type Point, type PricedItem, type Stats } from '../lib/api'
@@ -9,6 +9,7 @@ import { Bars, Empty, Loading, StatStrip } from '../components/ui'
 import { Progress } from './Series'
 import { booksIn, readIn, useBoxes } from '../lib/books'
 import { registryOf } from '../components/Who'
+import { hasValue, useItemsDialog } from '../components/ItemsDialog'
 
 const tip = {
   contentStyle: { background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 0, fontSize: 12, fontFamily: 'IBM Plex Mono, monospace' },
@@ -69,16 +70,17 @@ export function Donut({ data }: { data: Point[]; accent?: string }) {
 }
 
 /** Vertical bars with the value on top (plain divs). */
-function Columns({ data, money, height = 120, label = (s: string) => s }: { data: { label: string; value: number }[]; money?: boolean; height?: number; label?: (s: string) => string }) {
+type Col = { label: string; value: number; items?: Item[] }
+function Columns({ data, money, height = 120, label = (s: string) => s, onPick }: { data: Col[]; money?: boolean; height?: number; label?: (s: string) => string; onPick?: (d: Col) => void }) {
   const max = Math.max(1, ...data.map((d) => d.value))
   return (
     <div>
       <div className="flex items-end gap-2" style={{ height: height + 22 }}>
         {data.map((d) => (
-          <div key={d.label} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${d.label}: ${money ? brl(d.value) : d.value}`}>
+          <button key={d.label} type="button" disabled={!onPick} onClick={() => onPick?.(d)} className={`group flex min-w-0 flex-1 flex-col items-center justify-end gap-1 ${onPick ? 'cursor-pointer' : 'cursor-default'}`} title={`${d.label}: ${money ? brl(d.value) : d.value}`}>
             <span className="mono truncate text-[10px] text-ink">{money ? (d.value === max ? brl(d.value).replace(/,\d\d$/, '') : '') : d.value}</span>
-            <span className="w-full bg-accent" style={{ height: Math.max(2, (d.value / max) * height) }} />
-          </div>
+            <span className={`w-full bg-accent ${onPick ? 'transition group-hover:brightness-125' : ''}`} style={{ height: Math.max(2, (d.value / max) * height) }} />
+          </button>
         ))}
       </div>
       <div className="mt-2 flex gap-2 border-t border-line pt-1.5">
@@ -187,8 +189,11 @@ function Ranking({ title, rows, col, value }: { title: string; rows: { id: strin
   )
 }
 
-const bucket = (xs: number[], edges: number[], fmt: (a: number, b?: number) => string) =>
-  edges.map((e, i) => ({ label: fmt(e, edges[i + 1]), value: xs.filter((x) => x >= e && (i === edges.length - 1 || x < edges[i + 1])).length }))
+const bucket = (its: Item[], of: (i: Item) => number, edges: number[], fmt: (a: number, b?: number) => string): Col[] =>
+  edges.map((e, i) => {
+    const inside = its.filter((it) => { const x = of(it); return x > 0 && x >= e && (i === edges.length - 1 || x < edges[i + 1]) })
+    return { label: fmt(e, edges[i + 1]), value: inside.length, items: inside }
+  })
 
 function BoxesPanel({ items }: { items: Item[] }) {
   const { data } = useBoxes()
@@ -218,10 +223,10 @@ function distinct(items: Item[], key: string) { return new Set(items.flatMap((i)
 
 export default function Dashboard({ schema }: { schema: Collection }) {
   const col = schema.key
-  const nav = useNavigate()
   const { data: s } = useQuery({ queryKey: ['stats', col], queryFn: () => api.stats(col) })
   const { data: all } = useAll(col)
   const items = all?.items ?? []
+  const dlg = useItemsDialog(col)
   const series = useMemo(() => (col === 'comic' ? buildSeries(items) : []), [items, col])
   if (!s) return <Loading />
   if (s.total === 0) return <Empty>Nenhum item ainda. Cadastre ou importe uma planilha em <Link className="link" to="/settings#transfer">Configurações → Importar</Link>.</Empty>
@@ -232,9 +237,16 @@ export default function Dashboard({ schema }: { schema: Collection }) {
   const stacks = s.breakdowns.filter((x) => x.kind === 'pie' || x.kind === 'bool')
   const decade = s.breakdowns.find((x) => x.kind === 'decade')
   const read = b('read:bool')?.data.find((p) => p.label === 'Sim')?.count ?? 0
-  const pages = items.map((i) => Number(i.data.pages) || 0).filter(Boolean)
+  const pageOf = (i: Item) => Number(i.data.pages) || 0
+  const priceOf = (i: Item) => Number(i.data.price) || 0
+  const pages = items.map(pageOf).filter(Boolean)
   const pagesSum = pages.reduce((a, x) => a + x, 0)
-  const prices = items.map((i) => Number(i.data.price)).filter((x) => x > 0)
+  const prices = items.map(priceOf).filter((x) => x > 0)
+  const decadeField = decade?.key.split(':')[0] ?? ''
+  const inDecade = (label: string) => items.filter((i) => Math.floor(Number(i.data[decadeField]) / 10) * 10 === parseInt(label))
+  const inYear = (label: string) => items.filter((i) => String(i.data.purchase_date ?? '').startsWith(label))
+  const decadeCols = (rows: Point[]): Col[] => rows.map((p) => ({ label: p.label, value: p.count, items: inDecade(p.label) }))
+  const openCol = (title: string) => (d: Col) => dlg.open(`${title} · ${d.label}`, d.items ?? [])
   const byYear = s.spend_by_year.map((p) => ({ label: p.label, value: p.count }))
 
   const strip: { label: string; value: React.ReactNode; hint?: React.ReactNode }[] = (() => {
@@ -283,14 +295,15 @@ export default function Dashboard({ schema }: { schema: Collection }) {
   return (
     <div className="space-y-5">
       <StatStrip stats={strip} />
+      {dlg.dialog}
       {col === 'book' && <BoxesPanel items={items} />}
 
       <div className="grid gap-5 lg:grid-cols-3">
-        {byYear.length > 0 && <Panel title={`${col === 'electronic' ? 'Compras' : 'Cadastros'} por ano`}><Columns data={byYear} /></Panel>}
-        {money && s.spend_by_year.length > 0 && <Panel title="Gasto por ano" aside="valor pago, em reais"><Columns money data={s.spend_by_year.map((p) => ({ label: p.label, value: p.value ?? 0 }))} /></Panel>}
+        {byYear.length > 0 && <Panel title={`${col === 'electronic' ? 'Compras' : 'Cadastros'} por ano`}><Columns data={byYear.map((d) => ({ ...d, items: inYear(d.label) }))} onPick={openCol(col === 'electronic' ? 'Compras' : 'Cadastros')} /></Panel>}
+        {money && s.spend_by_year.length > 0 && <Panel title="Gasto por ano" aside="valor pago, em reais"><Columns money data={s.spend_by_year.map((p) => ({ label: p.label, value: p.value ?? 0, items: inYear(p.label) }))} onPick={openCol('Gasto')} /></Panel>}
         {money && s.spend_by_year.length > 1 && <Panel title="Ticket médio por ano"><AvgLine data={s.spend_by_year} /></Panel>}
-        {!money && pages.length > 0 && <Panel title="Extensão (páginas)"><Columns data={bucket(pages, [0, 100, 200, 300, 400, 600], (a, z) => (a === 0 ? '< 100' : z ? `${a}–${z - 1}` : `${a}+`))} /></Panel>}
-        {!money && decade && <Panel title="Publicação original por década"><Columns data={decade.data.slice(-8).map((p) => ({ label: p.label, value: p.count }))} label={(l) => l.replace(/^\d\d(\d0s)$/, '$1')} /></Panel>}
+        {!money && pages.length > 0 && <Panel title="Extensão (páginas)"><Columns data={bucket(items, pageOf, [0, 100, 200, 300, 400, 600], (a, z) => (a === 0 ? '< 100' : z ? `${a}–${z - 1}` : `${a}+`))} onPick={openCol('Páginas')} /></Panel>}
+        {!money && decade && <Panel title="Publicação original por década"><Columns data={decadeCols(decade.data.slice(-8))} label={(l) => l.replace(/^\d\d(\d0s)$/, '$1')} onPick={openCol('Década')} /></Panel>}
       </div>
 
       {col === 'comic' && series.length > 0 && (
@@ -333,12 +346,13 @@ export default function Dashboard({ schema }: { schema: Collection }) {
         {s.added_by_month.length > 1 && <Panel title="Cadastros por mês" aside="cada célula = itens cadastrados no mês" className="lg:col-span-3"><Heatmap data={s.added_by_month} /></Panel>}
         {money && prices.length > 0 && (
           <Panel title="Faixa de preço" className="lg:col-span-2" aside="itens por faixa de valor pago (R$)">
-            <Columns data={bucket(prices, col === 'electronic' ? [0, 100, 250, 500, 1000, 2500] : [0, 30, 60, 100, 150, 200, 250, 300], (a, z) => (a === 0 ? `< ${z}` : z ? `${a}–${z - 1}` : `${a}+`))} />
+            <Columns onPick={openCol('Preço')} data={bucket(items, priceOf, col === 'electronic' ? [0, 100, 250, 500, 1000, 2500] : [0, 30, 60, 100, 150, 200, 250, 300], (a, z) => (a === 0 ? `< ${z}` : z ? `${a}–${z - 1}` : `${a}+`))} />
           </Panel>
         )}
         {!money && stacks.length > 0 && s.added_by_month.length > 1 && (
           <Panel title="Por país" className="lg:col-span-2">
-            <Bars data={(b('country:pie')?.data ?? stacks[0].data).map((p) => ({ label: p.label, value: p.count }))} labelWidth={110} />
+            <Bars data={(b('country:pie')?.data ?? stacks[0].data).map((p) => ({ label: p.label, value: p.count }))} labelWidth={110}
+              onPick={(v) => { const f = b('country:pie') ? 'country' : stacks[0].key.split(':')[0]; dlg.open(v, items.filter((i) => hasValue(i, f, v)), `/c/${col}/gallery?f.${f}=${encodeURIComponent(v)}`) }} />
           </Panel>
         )}
       </div>
@@ -350,13 +364,13 @@ export default function Dashboard({ schema }: { schema: Collection }) {
             return (
               <Panel key={x.key} title={x.label.replace(/^Top \d+ · /, '')}>
                 <Bars data={x.data.map((p) => ({ label: p.label, value: p.count }))} labelWidth={150} registry={registryOf(field)}
-                  onPick={(v) => nav(`/c/${col}/gallery?f.${field}=${encodeURIComponent(v)}`)} />
+                  onPick={(v) => dlg.open(v, items.filter((i) => hasValue(i, field, v)), `/c/${col}/gallery?f.${field}=${encodeURIComponent(v)}`)} />
               </Panel>
             )
           })}
-          {money && decade && <Panel title="Lançamento por década"><Columns data={decade.data.map((p) => ({ label: p.label, value: p.count }))} label={(l) => l.replace(/^\d\d(\d0s)$/, '$1')} /></Panel>}
-          {s.by_store.length > 0 && !b('store:top') && <Panel title="Lojas · quantidade"><Bars data={s.by_store.map((p) => ({ label: p.label, value: p.count }))} labelWidth={150} registry="stores" /></Panel>}
-          {s.by_store.length > 0 && money && <Panel title="Lojas · valor gasto"><Bars data={[...s.by_store].sort((a, z) => (z.value ?? 0) - (a.value ?? 0)).slice(0, 10).map((p) => ({ label: p.label, value: p.value ?? 0 }))} format={(n) => moneyShort(n)} labelWidth={130} registry="stores" /></Panel>}
+          {money && decade && <Panel title="Lançamento por década"><Columns data={decadeCols(decade.data)} label={(l) => l.replace(/^\d\d(\d0s)$/, '$1')} onPick={openCol('Década')} /></Panel>}
+          {s.by_store.length > 0 && !b('store:top') && <Panel title="Lojas · quantidade"><Bars data={s.by_store.map((p) => ({ label: p.label, value: p.count }))} labelWidth={150} registry="stores" onPick={(v) => dlg.open(v, items.filter((i) => hasValue(i, 'store', v)))} /></Panel>}
+          {s.by_store.length > 0 && money && <Panel title="Lojas · valor gasto"><Bars data={[...s.by_store].sort((a, z) => (z.value ?? 0) - (a.value ?? 0)).slice(0, 10).map((p) => ({ label: p.label, value: p.value ?? 0 }))} format={(n) => moneyShort(n)} labelWidth={130} registry="stores" onPick={(v) => dlg.open(v, items.filter((i) => hasValue(i, 'store', v)))} /></Panel>}
         </div>
       )}
 

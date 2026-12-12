@@ -56,7 +56,7 @@ browser ──► calm-web (nginx, :8080, non-root)
 | `CALM_PORT` | docker compose | `8088` (host port → web `8080`) |
 | `CALM_SYNC_HOST` | `just dev-sync` | empty (ssh host of the deployed instance) |
 | `CALM_SYNC_DIR` | `just dev-sync` | `/opt/stacks/calm` (expects `backup/calm-*.db` and `data/media`) |
-| `CALM_API_URL` | cli, vite dev proxy | `http://localhost:8088` (cli) / `http://localhost:8080` (vite) |
+| `CALM_API_URL` | cli | `http://localhost:8088` |
 
 ## Pick lists and registries (no values in code)
 
@@ -94,9 +94,9 @@ Never add value lists (or real names) to the code: keep personal seed files outs
 ## Commands (`just`)
 
 ```bash
-just up | down          # docker compose (web on http://localhost:${CALM_PORT:-8088})
-just dev-api            # API on :8080, data in ./data (loads .env if present)
-just dev-web            # Vite dev server, proxies /api /media /healthz to CALM_API_URL
+just local              # build + start the Docker stack (web on http://localhost:${CALM_PORT:-8088})
+just local-seed         # optional: copy ./data into the local Docker volume first
+just local-logs | down  # follow logs / stop the stack (`up` is an alias of `local`)
 just dev-sync           # replace the local volume with a copy of a deployed instance (CALM_SYNC_HOST)
 just dev-clean          # docker compose down + delete the local data volume
 just build-cli          # ./bin/calm
@@ -104,10 +104,14 @@ just test               # go test -race -cover (api, cli)
 just lint               # go vet + golangci-lint (api, cli) + oxlint + tsc (web)
 just scan               # gitleaks, trivy fs, govulncheck, npm audit (skips tools not installed)
 just scan-images        # build both images locally + trivy image
-just release X.Y.Z      # annotated tag vX.Y.Z on main + push → Release workflow
+just release X.Y.Z      # checkout main + pull, tag vX.Y.Z, push, wait for the Release workflow, print the URL
 ```
 
-Web only: `cd web && npm ci && npm run lint && npm run typecheck && npm run build`.
+**Rule: local tests run ONLY through Docker (`just local`), never with `npm run dev`, Vite or `go run`.
+Every change must be tested locally this way (in the browser, on the real nginx + api images) before any
+deploy or release.**
+
+Web checks only (no running the app): `cd web && npm ci && npm run lint && npm run typecheck && npm run build`.
 
 ## CI/CD (`.github/workflows`)
 
@@ -137,7 +141,7 @@ Web only: `cd web && npm ci && npm run lint && npm run typecheck && npm run buil
 - **GitHub Actions**: every `uses:` pinned to a full commit SHA with a `# vX.Y.Z` comment;
   `permissions: {}` at the top and least privilege per job; `concurrency` set; `persist-credentials: false`.
 - Commits: Conventional Commits (`feat:`, `fix:`, `build(deps):`, `ci:` ...).
-- Releases only via `just release` (semver, clean tree, on main, in sync with origin).
+- Releases only via `just release X.Y.Z` (semver, clean tree): it switches to main, pulls, tags, pushes the tag, waits for the Release workflow and prints the release URL.
 
 ## Secrets
 
