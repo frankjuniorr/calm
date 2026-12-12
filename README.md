@@ -160,13 +160,17 @@ Exige semver e árvore limpa; muda para a `main` e sincroniza. Atualiza o `CHANG
 tag anotada `v1.2.3` e faz push; o workflow `release.yml` publica `calm-api` e `calm-web` com as tags `1.2.3`,
 `1.2` e `latest`. Pré-releases (`1.3.0-rc.1`) não movem `latest`.
 
-Verificar uma imagem:
+Verificar uma imagem (releases até a `v0.4.0` foram assinados pelo `release.yml` do próprio calm; neles,
+use `--certificate-identity-regexp 'https://github.com/frankjuniorr/calm/.github/workflows/release.yml@refs/tags/v.*'`
+e omita `--signer-workflow`):
 
 ```bash
 cosign verify ghcr.io/frankjuniorr/calm-web:1.2.3 \
-  --certificate-identity-regexp 'https://github.com/frankjuniorr/calm/.github/workflows/release.yml@refs/tags/v.*' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/frankjuniorr/calm-web:1.2.3 --repo frankjuniorr/calm
+  --certificate-identity-regexp '^https://github\.com/frankjuniorr/github-pipelines/\.github/workflows/docker-publish\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository frankjuniorr/calm
+gh attestation verify oci://ghcr.io/frankjuniorr/calm-web:1.2.3 --repo frankjuniorr/calm \
+  --signer-workflow frankjuniorr/github-pipelines/.github/workflows/docker-publish.yml
 ```
 
 ## Segurança
