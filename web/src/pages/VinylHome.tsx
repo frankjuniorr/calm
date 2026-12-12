@@ -7,6 +7,7 @@ import { list, money, num, useAll, useRegistry } from '../lib/data'
 import { Bars, Empty, Loading, SectionHead, Sleeve } from '../components/ui'
 import { isPending } from './Items'
 import { Dots, Who, WhoList } from '../components/Who'
+import { hasValue, useItemsDialog } from '../components/ItemsDialog'
 
 const byRecent = (a: Item, b: Item) => String(b.data.purchase_date || '9999').localeCompare(String(a.data.purchase_date || '9999')) || b.created_at.localeCompare(a.created_at)
 
@@ -23,6 +24,7 @@ function Record({ it, no, big }: { it: Item; no?: number; big?: boolean }) {
 
 export default function VinylHome({ schema, stats, onNew }: { schema: Collection; stats?: Stats; onNew: () => void }) {
   const { data } = useAll(schema.key)
+  const dlg = useItemsDialog(schema.key)
   const reg = useRegistry(schema.key)
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e6))
   const qc = useQueryClient()
@@ -95,6 +97,7 @@ export default function VinylHome({ schema, stats, onNew }: { schema: Collection
         </>
       )}
 
+      {dlg.dialog}
       <SectionHead n="03" title="O perfil da coleção" aside={stats ? `dados de ${num(stats.total)} discos catalogados` : ''} className="mt-20" />
       <div className="grid gap-12 lg:grid-cols-12">
         <div className="lg:col-span-5">
@@ -114,7 +117,7 @@ export default function VinylHome({ schema, stats, onNew }: { schema: Collection
         <div className="space-y-10 lg:col-span-7">
           <div>
             <div className="label mb-4 text-[10px]">Gêneros</div>
-            <Bars data={genres.map((g) => ({ label: g.label, value: g.count }))} labelWidth={110} />
+            <Bars data={genres.map((g) => ({ label: g.label, value: g.count }))} labelWidth={110} onPick={(v) => dlg.open(v, (data?.items ?? []).filter((i) => hasValue(i, 'genres', v)), `/c/vinyl/gallery?f.genres=${encodeURIComponent(v)}`)} />
           </div>
           <div className="grid gap-10 sm:grid-cols-2">
             <div>
