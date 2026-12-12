@@ -8,22 +8,31 @@ default:
 
 # --- run ------------------------------------------------------------------
 
-# API on :8080 with data in ./data (loads .env if present)
-dev-api:
-    set -a; [ -f .env ] && . ./.env; set +a; cd api && CALM_DATA_DIR=../data go run ./cmd/calm-api
+# LOCAL TESTS: ONLY through Docker (never npm/vite/go run). Always run `just local` before any deploy/release.
 
-# frontend (vite) with proxy to the API
-dev-web:
-    cd web && npm run dev
+# build the images and start the stack: the real nginx + api containers (http://localhost:${CALM_PORT:-8088})
+local:
+    docker compose up -d --build
+    @echo "ready: http://localhost:${CALM_PORT:-8088}  ('just local-logs' to follow, 'just down' to stop)"
+
+# optional: copy ./data (calm.db + media) into the local Docker volume to test with real-looking data
+local-seed:
+    docker compose down
+    docker volume create calm_calm-data >/dev/null
+    docker run --rm -v calm_calm-data:/data -v "$PWD/data":/src:ro alpine sh -c 'cp -r /src/calm.db /src/media /data/ && chown -R 10001:10001 /data'
+    @echo "volume seeded: now 'just local'"
+
+local-logs:
+    docker compose logs -f
 
 # build the CLI into ./bin/calm
 build-cli:
     cd cli && go build -o ../bin/calm ./cmd/calm
 
-# start the containers (web on http://localhost:${CALM_PORT:-8088})
-up:
-    docker compose up -d --build
+# alias of `local`
+up: local
 
+# stop the local containers (keeps the data volume)
 down:
     docker compose down
 
@@ -48,7 +57,7 @@ dev-sync:
     # extracting as the image user keeps the files owned by it
     tar -C "$snap" -cf - calm.db media \
       | docker compose run --rm --no-deps -T --entrypoint tar api -C /data -xf -
-    echo "done: 'just up' to start, 'just dev-clean' to remove the data"
+    echo "done: 'just local' to start, 'just dev-clean' to remove the data"
 
 # remove the local containers AND the data volume
 dev-clean:
@@ -112,6 +121,7 @@ scan-images:
 
 # --- release --------------------------------------------------------------
 
+# (test the change with `just local` first, see rule above)
 # tag vVERSION on main and push it; CI builds, scans, signs and publishes the images
 release VERSION:
     #!/usr/bin/env bash

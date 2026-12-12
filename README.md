@@ -77,8 +77,8 @@ A API nunca devolve o valor de um token, só se ele está configurado.
 ## Desenvolvimento
 
 ```bash
-just dev-api     # API em :8080 com dados em ./data (carrega .env se existir)
-just dev-web     # Vite com proxy para a API
+just local       # sobe a stack Docker (nginx + api) em http://localhost:8088 — testes locais só via Docker
+just local-seed  # opcional: copia ./data para o volume Docker antes
 just test        # go test -race -cover
 just lint        # go vet + golangci-lint + oxlint + tsc
 just scan        # gitleaks, trivy fs, govulncheck, npm audit (pula ferramentas ausentes)
