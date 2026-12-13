@@ -73,6 +73,65 @@ jobs:
         org.opencontainers.image.title=calm-${{ matrix.component }}
         org.opencontainers.image.licenses=MIT
 
+  # Bumps the chart in the homelab repo, where Argo CD deploys from. The token is a fine-grained one,
+  # limited to that repository (contents and pull requests). Pre-releases are not deployed.
+  deploy:
+    name: Deploy to the cluster
+    needs: [verify, image]
+    if: needs.verify.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    concurrency:
+      group: deploy-homelab
+      cancel-in-progress: false
+    steps:
+      - name: Bump the chart and merge
+        env:
+          GH_TOKEN: ${{ secrets.HOMELAB_DEPLOY_TOKEN }}
+          DEPLOY_REPO: ${{ github.repository_owner }}/homelab
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ -n "$GH_TOKEN" ]] || { echo "::error::the HOMELAB_DEPLOY_TOKEN secret is not set"; exit 1; }
+
+          gh auth setup-git
+          gh repo clone "$DEPLOY_REPO" deploy -- --depth 1
+          cd deploy
+
+          values=k8s/calm/values.yaml
+          current="$(yq -r '.image.tag' "$values")"
+          if [[ "$(printf '%s\n%s\n' "$VERSION" "$current" | sort -V | tail -n1)" == "$current" ]]; then
+            echo "::notice::the chart is already at $current, nothing to deploy"
+            exit 0
+          fi
+          sed -i -E "s/^(  tag: )\"[^\"]*\"/\1\"$VERSION\"/" "$values"
+          [[ "$(yq -r '.image.tag' "$values")" == "$VERSION" ]] || { echo "::error::could not set image.tag"; exit 1; }
+          helm template calm k8s/calm --namespace calm > /dev/null
+
+          branch="calm/v$VERSION"
+          title="⬆️ chore(calm): bump to $VERSION"
+          git switch -c "$branch"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -am "$title"
+          git push --force origin "$branch"
+          if [[ "$(gh pr list --head "$branch" --state open --json number --jq length)" == 0 ]]; then
+            gh pr create --base main --head "$branch" --title "$title" \
+              --body "CALM $current → $VERSION: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+          fi
+
+          if [[ "${current%%.*}" != "${VERSION%%.*}" ]]; then
+            echo "::warning::major version: review and merge the pull request by hand"
+            exit 0
+          fi
+          # GitHub may still be computing mergeability right after the pull request is opened.
+          for attempt in 1 2 3 4 5; do
+            gh pr merge "$branch" --squash --delete-branch && exit 0
+            sleep $((attempt * 5))
+          done
+          echo "::error::could not merge the pull request"
+          exit 1
+
   image-notes:
     name: Image notes
     needs: [verify, image]
