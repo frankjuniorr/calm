@@ -65,14 +65,51 @@ func copyToPostgres(dir string) error {
 	return err
 }
 
+func s3Config() media.S3Config {
+	return media.S3Config{
+		Endpoint:  os.Getenv("CALM_S3_ENDPOINT"),
+		Bucket:    env("CALM_S3_BUCKET", "calm"),
+		AccessKey: os.Getenv("CALM_S3_ACCESS_KEY_ID"),
+		SecretKey: os.Getenv("CALM_S3_SECRET_ACCESS_KEY"),
+		Region:    os.Getenv("CALM_S3_REGION"),
+	}
+}
+
+// openMedia picks where pictures live: a bucket when CALM_S3_ENDPOINT is set, else dir/media.
+func openMedia(dir string) (media.ImageStore, string, error) {
+	if c := s3Config(); c.Endpoint != "" {
+		m, err := media.NewS3(c)
+		return m, "s3", err
+	}
+	m, err := media.NewLocalFS(filepath.Join(dir, "media"))
+	return m, "local", err
+}
+
+// copyToS3 sends the local pictures of dir to the bucket: `calm-api copy-to-s3`.
+func copyToS3(dir string) error {
+	c := s3Config()
+	if c.Endpoint == "" {
+		return errors.New("defina CALM_S3_ENDPOINT com o servidor S3 de destino")
+	}
+	m, err := media.NewS3(c)
+	if err != nil {
+		return err
+	}
+	res, err := m.CopyLocal(context.Background(), filepath.Join(dir, "media"))
+	fmt.Printf("enviadas %d (%d bytes), já existentes %d\n", res.Copied, res.Bytes, res.Skipped)
+	return err
+}
+
 func main() {
 	dir := env("CALM_DATA_DIR", "./data")
 	if len(os.Args) > 1 {
-		if os.Args[1] != "copy-to-postgres" {
+		commands := map[string]func(string) error{"copy-to-postgres": copyToPostgres, "copy-to-s3": copyToS3}
+		run, ok := commands[os.Args[1]]
+		if !ok {
 			slog.Error("comando desconhecido", "command", os.Args[1])
 			os.Exit(2)
 		}
-		if err := copyToPostgres(dir); err != nil {
+		if err := run(dir); err != nil {
 			slog.Error("copy", "err", err)
 			os.Exit(1)
 		}
@@ -89,14 +126,14 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
-	fs, err := media.NewLocalFS(filepath.Join(dir, "media"))
+	pictures, images, err := openMedia(dir)
 	if err != nil {
-		slog.Error("media dir", "err", err)
+		slog.Error("media", "err", err)
 		os.Exit(1)
 	}
-	srv := &http.Server{Addr: addr, Handler: server.New(st, fs), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: server.New(st, pictures), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		slog.Info("calm-api listening", "version", version, "addr", addr, "data", dir, "database", db)
+		slog.Info("calm-api listening", "version", version, "addr", addr, "data", dir, "database", db, "images", images)
 		if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 			slog.Error("server", "err", err)
 			os.Exit(1)

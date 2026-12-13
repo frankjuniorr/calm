@@ -1,5 +1,4 @@
-// Package media stores item images on the local filesystem (a Docker volume).
-// Swap this for an S3-backed implementation of ImageStore if an object storage is added later.
+// Package media optimizes item images and stores them on the local filesystem or in an S3 bucket.
 package media
 
 import (
@@ -41,18 +40,25 @@ type ImageStore interface {
 	// Replaced removes the previous picture of something that now uses `current`,
 	// keeping any file the two share (same name, or the same thumbnail).
 	Replaced(old, current string)
-	Dir() string
+	// Handler serves the stored files; the request path is the stored path.
+	Handler() http.Handler
 }
 
-type LocalFS struct{ dir string }
+// Store is the ImageStore over a backend (local folders or a bucket).
+type Store struct{ b backend }
+
+type LocalFS struct {
+	Store
+	dir string
+}
 
 func NewLocalFS(dir string) (*LocalFS, error) {
-	for _, d := range []string{"orig", "thumb"} {
+	for _, d := range folders {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			return nil, err
 		}
 	}
-	return &LocalFS{dir: dir}, nil
+	return &LocalFS{Store: Store{b: disk{dir}}, dir: dir}, nil
 }
 
 func (l *LocalFS) Dir() string { return l.dir }
@@ -66,18 +72,18 @@ func Thumb(orig string) string {
 	return "thumb/" + base + ".jpg"
 }
 
-func (l *LocalFS) Save(id string, r io.Reader) (string, error) {
-	return l.save(fmt.Sprintf("%s-%d", id, time.Now().Unix()), r) // version in the name busts browser caches
+func (s *Store) Save(id string, r io.Reader) (string, error) {
+	return s.save(fmt.Sprintf("%s-%d", id, time.Now().Unix()), r) // version in the name busts browser caches
 }
 
-func (l *LocalFS) SaveAs(name string, r io.Reader) (string, error) {
+func (s *Store) SaveAs(name string, r io.Reader) (string, error) {
 	if name = Slug(name); name == "" {
 		return "", fmt.Errorf("nome de arquivo vazio")
 	}
-	return l.save(name, r)
+	return s.save(name, r)
 }
 
-func (l *LocalFS) save(base string, r io.Reader) (string, error) {
+func (s *Store) save(base string, r io.Reader) (string, error) {
 	raw, err := io.ReadAll(io.LimitReader(r, MaxBytes+1))
 	if err != nil {
 		return "", err
@@ -98,14 +104,14 @@ func (l *LocalFS) save(base string, r io.Reader) (string, error) {
 	}
 	// "orig/" is kept as the folder name so paths already stored keep working; it now holds the optimized copy
 	orig := "orig/" + base + "." + ext
-	if err := os.WriteFile(filepath.Join(l.dir, orig), main, 0o644); err != nil {
+	if err := s.b.put(orig, main); err != nil {
 		return "", err
 	}
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, flatten(fit(img, thumbWidth)), &jpeg.Options{Quality: 82}); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(l.dir, Thumb(orig)), buf.Bytes(), 0o644); err != nil {
+	if err := s.b.put(Thumb(orig), buf.Bytes()); err != nil {
 		return "", err
 	}
 	return orig, nil
@@ -164,22 +170,22 @@ func flatten(src image.Image) image.Image {
 	return dst
 }
 
-func (l *LocalFS) Replaced(old, current string) {
+func (s *Store) Replaced(old, current string) {
 	if old == "" || old == current {
 		return
 	}
-	os.Remove(filepath.Join(l.dir, old))
+	s.delete(old)
 	if Thumb(old) != Thumb(current) { // e.g. cover.png -> cover.jpg share thumb/cover.jpg
-		os.Remove(filepath.Join(l.dir, Thumb(old)))
+		s.delete(Thumb(old))
 	}
 }
 
-func (l *LocalFS) Remove(path string) {
+func (s *Store) Remove(path string) {
 	if path == "" {
 		return
 	}
-	os.Remove(filepath.Join(l.dir, path))
-	os.Remove(filepath.Join(l.dir, Thumb(path)))
+	s.delete(path)
+	s.delete(Thumb(path))
 }
 
 // Fetch downloads a remote image (used to cache covers locally).
