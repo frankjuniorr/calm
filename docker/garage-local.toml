@@ -1,0 +1,12 @@
+# Garage for local tests only (`just local-s3`). The secrets here and in docker-compose.s3.yml are
+# throwaway placeholders: nothing is published outside the local compose network.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+rpc_bind_addr = "[::]:3901"
+rpc_secret = "0000000000000000000000000000000000000000000000000000000000000001"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "[::]:3900"

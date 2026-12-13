@@ -93,6 +93,38 @@ jobs:
           CALM_TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable # throwaway service container
         run: go test -race ./...
 
+  s3:
+    name: Go (api pictures on S3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # throwaway values for the Garage started by this job
+      GARAGE_KEY: GK000000000000000000000001
+      GARAGE_SECRET: "0000000000000000000000000000000000000000000000000000000000000002"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - name: Start Garage
+        run: |
+          image="$(sed -n 's/^ *image: \(dxflrs.*\)$/\1/p' docker-compose.s3.yml)"
+          docker run -d --name garage -p 3900:3900 -v "$PWD/docker/garage-local.toml:/etc/garage.toml:ro" \
+            -e GARAGE_DEFAULT_ACCESS_KEY="$GARAGE_KEY" -e GARAGE_DEFAULT_SECRET_KEY="$GARAGE_SECRET" -e GARAGE_DEFAULT_BUCKET=calm \
+            "$image" /garage server --single-node --default-bucket
+          for _ in $(seq 1 60); do docker exec garage /garage bucket info calm >/dev/null 2>&1 && break; sleep 1; done
+      - name: go test
+        working-directory: api
+        run: |
+          CALM_TEST_S3_ENDPOINT=http://localhost:3900 CALM_TEST_S3_BUCKET=calm \
+          CALM_TEST_S3_ACCESS_KEY_ID="$GARAGE_KEY" CALM_TEST_S3_SECRET_ACCESS_KEY="$GARAGE_SECRET" \
+          go test -v -run 'Backend|S3' ./internal/media/
+
   web:
     name: Web
     runs-on: ubuntu-latest
