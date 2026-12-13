@@ -1,0 +1,26 @@
+# Local test with PostgreSQL instead of SQLite: `just local-postgres`.
+# The password is a throwaway value for this local stack only (the database is not published).
+services:
+  api:
+    environment:
+      CALM_DATABASE_URL: postgres://calm:calm@postgres:5432/calm?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: calm
+      POSTGRES_PASSWORD: calm
+      POSTGRES_DB: calm
+    volumes:
+      - calm-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "calm"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  calm-postgres:

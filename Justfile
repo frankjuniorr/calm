@@ -2,6 +2,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 golangci_version := "v2.15.0"
 govulncheck_version := "v1.10.0"
+compose_pg := "docker compose -f docker-compose.yml -f docker-compose.postgres.yml"
 
 default:
     @just --list
@@ -12,7 +13,7 @@ default:
 
 # build the images and start the stack: the real nginx + api containers (http://localhost:${CALM_PORT:-8088})
 local:
-    docker compose up -d --build
+    docker compose up -d --build --remove-orphans
     @echo "ready: http://localhost:${CALM_PORT:-8088}  ('just local-logs' to follow, 'just down' to stop)"
 
 # optional: copy ./data (calm.db + media) into the local Docker volume to test with real-looking data
@@ -21,6 +22,19 @@ local-seed:
     docker volume create calm_calm-data >/dev/null
     docker run --rm -v calm_calm-data:/data -v "$PWD/data":/src:ro alpine sh -c 'cp -r /src/calm.db /src/media /data/ && chown -R 10001:10001 /data'
     @echo "volume seeded: now 'just local'"
+
+# same stack with PostgreSQL instead of SQLite (starts empty: `just local-copy` brings the SQLite data over)
+local-postgres:
+    {{compose_pg}} up -d --build --remove-orphans
+    @echo "ready (PostgreSQL): http://localhost:${CALM_PORT:-8088}"
+
+# copy the SQLite data of the local volume into the local PostgreSQL (which must be empty)
+local-copy:
+    {{compose_pg}} build api
+    {{compose_pg}} up -d --wait postgres
+    {{compose_pg}} stop api web
+    {{compose_pg}} run --rm api copy-to-postgres
+    {{compose_pg}} up -d --remove-orphans
 
 local-logs:
     docker compose logs -f
@@ -34,7 +48,7 @@ up: local
 
 # stop the local containers (keeps the data volume)
 down:
-    docker compose down
+    {{compose_pg}} down
 
 # replace the local volume with a copy of a deployed instance (CALM_SYNC_HOST = ssh host; one-way)
 dev-sync:
@@ -61,7 +75,7 @@ dev-sync:
 
 # remove the local containers AND the data volume
 dev-clean:
-    docker compose down --volumes
+    {{compose_pg}} down --volumes
 
 # --- quality --------------------------------------------------------------
 
@@ -69,6 +83,19 @@ dev-clean:
 test:
     cd api && go test -race -cover ./...
     cd cli && go test ./...
+
+# API tests against PostgreSQL, everything in containers
+test-postgres:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pg="$(sed -n 's/^ *image: \(postgres:.*\)$/\1/p' docker-compose.postgres.yml)"
+    go="$(sed -n 's/^FROM .*\(golang:[^ ]*\) AS .*/\1/p' api/Dockerfile)"
+    trap 'docker rm -f calm-test-pg >/dev/null 2>&1; docker network rm calm-test >/dev/null 2>&1' EXIT
+    docker network create calm-test >/dev/null
+    docker run -d --name calm-test-pg --network calm-test -e POSTGRES_PASSWORD=test "$pg" >/dev/null
+    for _ in $(seq 1 60); do docker exec calm-test-pg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 1; done
+    docker run --rm --network calm-test -v "$PWD":/src -w /src/api -v calm-test-gomod:/go/pkg/mod -e GOFLAGS=-buildvcs=false \
+      -e CALM_TEST_DATABASE_URL='postgres://postgres:test@calm-test-pg:5432/postgres?sslmode=disable' "$go" go test -count=1 ./...
 
 # go vet + golangci-lint (local binary or docker) + web lint/typecheck
 lint:
