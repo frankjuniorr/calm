@@ -13,7 +13,7 @@ import (
 	"calm/api/internal/media"
 	"calm/api/internal/ratelimit"
 	"calm/api/internal/spotify"
-	"calm/api/internal/store"
+	"calm/api/internal/store/storetest"
 )
 
 func TestSpotifyLifecycle(t *testing.T) {
@@ -37,7 +37,7 @@ func TestSpotifyLifecycle(t *testing.T) {
 	defer fake.Close()
 
 	dir := t.TempDir()
-	st, err := store.Open(filepath.Join(dir, "calm.db"))
+	st, err := storetest.Open(t, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestSpotifySaveWhileBlocked(t *testing.T) {
 	}))
 	defer fake.Close()
 
-	st, err := store.Open(filepath.Join(t.TempDir(), "calm.db"))
+	st, err := storetest.Open(t, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-// Package store persists items in SQLite.
+// Package store persists items in SQLite (default) or PostgreSQL.
 package store
 
 import (
@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
-type Store struct{ db *sql.DB }
+type Store struct{ db conn }
 
 type Item struct {
 	ID         string         `json:"id"`
@@ -41,7 +42,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	return &Store{db: db}, nil
+	return &Store{db: conn{DB: db}}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -236,7 +237,7 @@ type ListParams struct {
 	PerPage    int
 }
 
-func orderExpr(c *collections.Collection, sort string) string {
+func orderExpr(c *collections.Collection, sort string, pg bool) string {
 	dir := "ASC"
 	if strings.HasPrefix(sort, "-") {
 		dir, sort = "DESC", sort[1:]
@@ -254,6 +255,9 @@ func orderExpr(c *collections.Collection, sort string) string {
 		e = fl.Key
 	default:
 		e = fmt.Sprintf("json_extract(attributes, '$.%s')", fl.Key) // key comes from the schema, never from the user
+		if pg && fl.Type == collections.Number {                    // PostgreSQL extracts text
+			e = "CAST(NULLIF(" + e + ", '') AS NUMERIC)"
+		}
 	}
 	if fl.Type == collections.Text || fl.Type == collections.Multi || fl.Key == "title" {
 		e += " COLLATE NOCASE"
@@ -312,10 +316,14 @@ func (s *Store) List(ctx context.Context, p ListParams) ([]*Item, int, error) {
 			where = append(where, fmt.Sprintf("EXISTS (SELECT 1 FROM json_each(attributes, '$.%s') WHERE value = ?)", k))
 		}
 		if fl.Type == collections.Bool {
+			n := 0
 			if v == "true" || v == "1" {
-				args = append(args, 1)
+				n = 1
+			}
+			if s.db.pg { // the extracted value is text there
+				args = append(args, strconv.Itoa(n))
 			} else {
-				args = append(args, 0)
+				args = append(args, n)
 			}
 		} else {
 			args = append(args, v)
@@ -333,7 +341,7 @@ func (s *Store) List(ctx context.Context, p ListParams) ([]*Item, int, error) {
 		p.Page = 1
 	}
 	//nolint:gosec // G201: cols/where/order are built from whitelisted schema identifiers; values are bound args
-	q := fmt.Sprintf("SELECT %s FROM items WHERE %s ORDER BY %s LIMIT ? OFFSET ?", cols, w, orderExpr(p.Collection, p.Sort))
+	q := fmt.Sprintf("SELECT %s FROM items WHERE %s ORDER BY %s LIMIT ? OFFSET ?", cols, w, orderExpr(p.Collection, p.Sort, s.db.pg))
 	rows, err := s.db.QueryContext(ctx, q, append(args, p.PerPage, (p.Page-1)*p.PerPage)...)
 	if err != nil {
 		return nil, 0, err

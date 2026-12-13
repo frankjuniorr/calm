@@ -74,11 +74,27 @@ local ou injetados pelo sistema de deploy.
 Tokens salvos pela UI ficam na tabela `settings` do SQLite — trate backups do banco como sensíveis.
 A API nunca devolve o valor de um token, só se ele está configurado.
 
+## Banco de dados
+
+Por padrão o CALM usa **SQLite**, sem nada a configurar. Para usar **PostgreSQL 16 ou mais novo**, defina
+`CALM_DATABASE_URL=postgres://usuario:senha@servidor:5432/calm` (o banco precisa existir e o usuário ser o
+dono dele). As imagens continuam no diretório de dados; faça backup dos dois (`pg_dump` para o banco).
+
+Para levar os dados do SQLite para um PostgreSQL vazio, pare a aplicação e rode:
+
+```bash
+docker compose run --rm -e CALM_DATABASE_URL=postgres://... api copy-to-postgres
+```
+
+A cópia é feita numa única transação, confere a contagem de cada tabela e não altera o SQLite.
+
 ## Desenvolvimento
 
 ```bash
 just local       # sobe a stack Docker (nginx + api) em http://localhost:8088 — testes locais só via Docker
 just local-seed  # opcional: copia ./data para o volume Docker antes
+just local-postgres # a mesma stack usando PostgreSQL
+just test-postgres  # testes da API contra PostgreSQL, em containers
 just test        # go test -race -cover
 just lint        # go vet + golangci-lint + oxlint + tsc
 just scan        # gitleaks, trivy fs, govulncheck, npm audit (pula ferramentas ausentes)

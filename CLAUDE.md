@@ -9,7 +9,7 @@ Guidance for Claude Code (claude.ai/code) and other contributors working in this
 
 | Dir | Component | Stack |
 |---|---|---|
-| `api/` | REST API (`calm-api`) | Go, chi, SQLite via `modernc.org/sqlite` (pure Go, `CGO_ENABLED=0`) |
+| `api/` | REST API (`calm-api`) | Go, chi, SQLite via `modernc.org/sqlite` or PostgreSQL via `pgx` (pure Go, `CGO_ENABLED=0`) |
 | `web/` | Web UI (`calm-web`) | React + Vite + TypeScript + Tailwind + Recharts, served by nginx |
 | `cli/` | CLI (`calm`) | Go + cobra, HTTP client of the API |
 
@@ -48,6 +48,7 @@ browser ──► calm-web (nginx, :8080, non-root)
 |---|---|---|
 | `CALM_DATA_DIR` | api | `./data` (`/data` in the image) |
 | `CALM_ADDR` | api | `:8080` |
+| `CALM_DATABASE_URL` | api | empty (SQLite in the data dir); `postgres://...` uses PostgreSQL 16+ |
 | `CALM_DISCOGS_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
 | `CALM_APIFY_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
 | `CALM_SPOTIFY_CLIENT_ID` / `CALM_SPOTIFY_CLIENT_SECRET` | api | empty (optional; credentials saved in the UI take precedence) |
@@ -96,11 +97,14 @@ Never add value lists (or real names) to the code: keep personal seed files outs
 ```bash
 just local              # build + start the Docker stack (web on http://localhost:${CALM_PORT:-8088})
 just local-seed         # optional: copy ./data into the local Docker volume first
+just local-postgres     # same stack on PostgreSQL (docker-compose.postgres.yml)
+just local-copy         # copy the SQLite data of the local volume into the empty local PostgreSQL
 just local-logs | down  # follow logs / stop the stack (`up` is an alias of `local`)
 just dev-sync           # replace the local volume with a copy of a deployed instance (CALM_SYNC_HOST)
 just dev-clean          # docker compose down + delete the local data volume
 just build-cli          # ./bin/calm
 just test               # go test -race -cover (api, cli)
+just test-postgres      # API tests against PostgreSQL, in containers
 just lint               # go vet + golangci-lint (api, cli) + oxlint + tsc (web)
 just scan               # gitleaks, trivy fs, govulncheck, npm audit (skips tools not installed)
 just scan-images        # build both images locally + trivy image
@@ -134,6 +138,13 @@ Web checks only (no running the app): `cd web && npm ci && npm run lint && npm r
   embedded in the binary; version in SQLite `PRAGMA user_version`, one transaction each, automatic
   `calm.db.v<N>-<timestamp>.bak` before applying. Never edit a released file; no down migrations
   (restore the backup). A database newer than the binary is refused.
+- **Two databases**: SQLite (default) and PostgreSQL. Queries are written once with `?` placeholders
+  (`store/db.go` renumbers them) and must run on both; `json_extract`, `json_each`, `json_tree`, `unaccent`
+  and the `NOCASE` collation are recreated by the PostgreSQL migrations. Use `ON CONFLICT DO NOTHING`, not
+  `INSERT OR IGNORE`. **Every schema change needs a migration in both** `migrations/` and
+  `migrations/postgres/` (numbered independently). Tests open the store with `storetest.Open`.
+  `calm-api copy-to-postgres` moves SQLite data into an empty PostgreSQL (stop the server first).
+  Images stay in the data dir with either database; back up both (`pg_dump` for PostgreSQL).
 - **Web**: TypeScript strict; lint with **oxlint** (`web/.oxlintrc.json`). typescript-eslint does not
   support the TypeScript 7 native compiler used here, so ESLint is not used.
 - **Docker**: base images pinned by tag **and** digest; Renovate bumps them. Build stages run on

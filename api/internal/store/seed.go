@@ -135,7 +135,7 @@ func (s *Store) ImportLists(ctx context.Context, in *Lists, validField func(coll
 		if x.Kind == "amigo" {
 			x.Owner = ""
 		}
-		r, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO stores (id,name,phone,address,city,state,instagram,kind,owner,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		r, err := s.db.ExecContext(ctx, `INSERT INTO stores (id,name,phone,address,city,state,instagram,kind,owner,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
 			ulid.Make().String(), x.Name, x.Phone, x.Address, x.City, x.State, x.Instagram, x.Kind, x.Owner, x.Notes, now)
 		if err != nil {
 			return nil, err
@@ -146,7 +146,7 @@ func (s *Store) ImportLists(ctx context.Context, in *Lists, validField func(coll
 		if x.Name = strings.TrimSpace(x.Name); x.Name == "" {
 			continue
 		}
-		r, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO labels (id,name,country,created_at) VALUES (?,?,?,?)", ulid.Make().String(), x.Name, x.Country, now)
+		r, err := s.db.ExecContext(ctx, "INSERT INTO labels (id,name,country,created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", ulid.Make().String(), x.Name, x.Country, now)
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +161,7 @@ func (s *Store) ImportLists(ctx context.Context, in *Lists, validField func(coll
 			if x.Name = strings.TrimSpace(x.Name); x.Name == "" {
 				continue
 			}
-			r, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO "+sec.p.Table+" (id,name,country,created_at) VALUES (?,?,?,?)", //nolint:gosec // G202: fixed table name
+			r, err := s.db.ExecContext(ctx, "INSERT INTO "+sec.p.Table+" (id,name,country,created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", //nolint:gosec // G202: fixed table name
 				ulid.Make().String(), x.Name, x.Country, now)
 			if err != nil {
 				return nil, err

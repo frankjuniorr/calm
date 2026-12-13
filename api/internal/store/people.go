@@ -121,7 +121,7 @@ func (s *Store) EnsurePeople(ctx context.Context, p People, names []string) erro
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, n := range names {
 		if n = strings.TrimSpace(n); n != "" {
-			if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO "+p.Table+" (id,name,created_at) VALUES (?,?,?)", ulid.Make().String(), n, now); err != nil {
+			if _, err := s.db.ExecContext(ctx, "INSERT INTO "+p.Table+" (id,name,created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING", ulid.Make().String(), n, now); err != nil {
 				return err
 			}
 		}

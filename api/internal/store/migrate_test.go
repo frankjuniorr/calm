@@ -41,7 +41,7 @@ func TestMigrateNewDatabase(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := scalar(t, st.db, "PRAGMA user_version"); got != "4" {
+		if got := scalar(t, st.db.DB, "PRAGMA user_version"); got != "4" {
 			t.Fatalf("version %s", got)
 		}
 		_ = st.Close()
@@ -80,13 +80,13 @@ func TestMigrateUnversionedDatabase(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer st.Close()
-			if got := scalar(t, st.db, "SELECT COALESCE(CAST(CAST(price AS INTEGER) AS TEXT), 'none') FROM items"); got != tc.price {
+			if got := scalar(t, st.db.DB, "SELECT COALESCE(CAST(CAST(price AS INTEGER) AS TEXT), 'none') FROM items"); got != tc.price {
 				t.Errorf("price %s, want %s", got, tc.price)
 			}
-			if got := scalar(t, st.db, "SELECT kind FROM stores"); got != tc.kind {
+			if got := scalar(t, st.db.DB, "SELECT kind FROM stores"); got != tc.kind {
 				t.Errorf("kind %s, want %s", got, tc.kind)
 			}
-			scalar(t, st.db, "SELECT COUNT(spine_path) FROM items")
+			scalar(t, st.db.DB, "SELECT COUNT(spine_path) FROM items")
 			if n := backups(t, path); n != 1 {
 				t.Errorf("%d backups", n)
 			}
