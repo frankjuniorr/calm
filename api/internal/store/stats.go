@@ -150,7 +150,7 @@ func (s *Store) Stats(ctx context.Context, c *collections.Collection) (*Stats, e
 			case collections.StatYear:
 				q = "SELECT value, COUNT(*), 0 " + from + " GROUP BY 1 ORDER BY 2 DESC, 1 DESC LIMIT 10"
 			case collections.StatDecade:
-				q = "SELECT (CAST(value AS INTEGER)/10)*10, COUNT(*), 0 " + from + " GROUP BY 1 ORDER BY 1"
+				q = "SELECT (CAST(CAST(value AS REAL) AS INTEGER)/10)*10, COUNT(*), 0 " + from + " GROUP BY 1 ORDER BY 1"
 			case collections.StatBool:
 				q = "SELECT value, COUNT(*), 0 " + from + " GROUP BY 1 ORDER BY 1 DESC"
 			}

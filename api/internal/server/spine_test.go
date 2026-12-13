@@ -15,12 +15,12 @@ import (
 
 	"calm/api/internal/collections"
 	"calm/api/internal/media"
-	"calm/api/internal/store"
+	"calm/api/internal/store/storetest"
 )
 
 func TestSpinePhoto(t *testing.T) {
 	dir := t.TempDir()
-	st, err := store.Open(filepath.Join(dir, "calm.db"))
+	st, err := storetest.Open(t, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

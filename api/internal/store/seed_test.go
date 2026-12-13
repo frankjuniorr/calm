@@ -1,16 +1,17 @@
-package store
+package store_test
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"calm/api/internal/collections"
+	"calm/api/internal/store"
+	"calm/api/internal/store/storetest"
 )
 
-func openTest(t *testing.T) *Store {
+func openTest(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := Open(filepath.Join(t.TempDir(), "calm.db"))
+	st, err := storetest.Open(t, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,16 +22,16 @@ func openTest(t *testing.T) *Store {
 func TestImportListsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	st := openTest(t)
-	in := &Lists{
+	in := &store.Lists{
 		Version: 1,
 		Options: map[string]map[string][]string{
 			"vinyl": {"genres": {"Rock", "Jazz", "rock", " "}},
 			"book":  {"nope": {"x"}},
 		},
-		Stores:  []StoreEntry{{Name: "Shop A"}, {Name: "Friend B", Kind: "amigo", Owner: "ignored"}},
-		Labels:  []NamedEntry{{Name: "Label X", Country: "Country Y"}},
-		Authors: []NamedEntry{{Name: "Author One"}},
-		Artists: []NamedEntry{{Name: "Artist One"}},
+		Stores:  []store.StoreEntry{{Name: "Shop A"}, {Name: "Friend B", Kind: "amigo", Owner: "ignored"}},
+		Labels:  []store.NamedEntry{{Name: "Label X", Country: "Country Y"}},
+		Authors: []store.NamedEntry{{Name: "Author One"}},
+		Artists: []store.NamedEntry{{Name: "Artist One"}},
 	}
 	valid := func(c, f string) bool {
 		col := collections.Get(c)
@@ -91,7 +92,7 @@ func TestSeedAndRenameOptions(t *testing.T) {
 	if got := st.Options(ctx, "book", "tags"); len(got) != 2 || got[0] != "Beta" || got[1] != "Gamma" {
 		t.Fatalf("after rename: %v", got)
 	}
-	if err := st.RenameOption(ctx, "book", "tags", "missing", "x"); err != ErrNotFound {
+	if err := st.RenameOption(ctx, "book", "tags", "missing", "x"); err != store.ErrNotFound {
 		t.Fatalf("rename missing: %v", err)
 	}
 }

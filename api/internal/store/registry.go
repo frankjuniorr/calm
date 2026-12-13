@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -16,7 +17,14 @@ var (
 	ErrDuplicate = errors.New("já existe um registro com esse nome")
 )
 
-func isUnique(err error) bool { return err != nil && strings.Contains(err.Error(), "UNIQUE") }
+// isUnique recognises a broken unique constraint of either database.
+func isUnique(err error) bool {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		return pg.Code == "23505"
+	}
+	return err != nil && strings.Contains(err.Error(), "UNIQUE")
+}
 
 // ---- stores ----
 
@@ -215,7 +223,7 @@ func (s *Store) AddOptions(ctx context.Context, collection, field string, values
 		if v = strings.TrimSpace(v); v == "" {
 			continue
 		}
-		r, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO options (collection, field, value) VALUES (?,?,?)", collection, field, v)
+		r, err := s.db.ExecContext(ctx, "INSERT INTO options (collection, field, value) VALUES (?,?,?) ON CONFLICT DO NOTHING", collection, field, v)
 		if err != nil {
 			return n, err
 		}
@@ -240,7 +248,7 @@ func (s *Store) RenameOption(ctx context.Context, collection, field, from, to st
 	if n, _ := r.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO options (collection, field, value) VALUES (?,?,?)", collection, field, to); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO options (collection, field, value) VALUES (?,?,?) ON CONFLICT DO NOTHING", collection, field, to); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -302,21 +310,42 @@ func (s *Store) SeedRegistries(ctx context.Context) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, n := range s.DistinctValues(ctx, "vinyl", "store", true) {
 		if n = strings.TrimSpace(n); n != "" {
-			if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO stores (id,name,created_at) VALUES (?,?,?)", ulid.Make().String(), n, now); err != nil {
+			if _, err := s.db.ExecContext(ctx, "INSERT INTO stores (id,name,created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING", ulid.Make().String(), n, now); err != nil {
 				return err
 			}
 		}
 	}
 	// labels: the most common label_country among the items of each label
-	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO labels (id, name, country, created_at)
-		SELECT lower(hex(randomblob(13))), lbl, COALESCE((
+	rows, err := s.db.QueryContext(ctx, `SELECT lbl, COALESCE((
 			SELECT json_extract(i2.attributes,'$.label_country') FROM items i2
 			WHERE i2.collection='vinyl' AND json_extract(i2.attributes,'$.label') = t.lbl
 			  AND json_extract(i2.attributes,'$.label_country') IS NOT NULL
-			GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1), ''), ?
+			GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1), '')
 		FROM (SELECT DISTINCT json_extract(attributes,'$.label') AS lbl FROM items WHERE collection='vinyl') t
-		WHERE lbl IS NOT NULL AND lbl != ''`, now)
-	return err
+		WHERE lbl IS NOT NULL AND lbl != ''`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var labels []NamedEntry
+	for rows.Next() {
+		var x NamedEntry
+		if err := rows.Scan(&x.Name, &x.Country); err != nil {
+			return err
+		}
+		labels = append(labels, x)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close() // SQLite has a single connection
+	for _, x := range labels {
+		if _, err := s.db.ExecContext(ctx, "INSERT INTO labels (id,name,country,created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+			ulid.Make().String(), x.Name, x.Country, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SetImage stores the profile picture path of a store/label and returns the previous one.
