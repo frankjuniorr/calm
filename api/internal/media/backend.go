@@ -3,6 +3,7 @@ package media
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -73,14 +74,36 @@ func (s *Store) delete(key string) {
 
 type disk struct{ dir string }
 
-func (d disk) put(key string, data []byte) error {
-	return os.WriteFile(filepath.Join(d.dir, key), data, 0o644)
+// path turns a key into a file inside the media folder, refusing anything that could leave it.
+func (d disk) path(key string) (string, error) {
+	if strings.Contains(key, "..") || !validKey(key) {
+		return "", fmt.Errorf("caminho de imagem inválido: %w", fs.ErrNotExist)
+	}
+	return filepath.Join(d.dir, filepath.FromSlash(key)), nil
 }
 
-func (d disk) remove(key string) error { return os.Remove(filepath.Join(d.dir, key)) }
+func (d disk) put(key string, data []byte) error {
+	p, err := d.path(key)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p, data, 0o644)
+}
+
+func (d disk) remove(key string) error {
+	p, err := d.path(key)
+	if err != nil {
+		return err
+	}
+	return os.Remove(p)
+}
 
 func (d disk) open(key string) (io.ReadSeekCloser, time.Time, error) {
-	f, err := os.Open(filepath.Join(d.dir, key)) //nolint:gosec // G304: callers pass validated or stored keys
+	p, err := d.path(key)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	f, err := os.Open(p) //nolint:gosec // G304: validated by path
 	if err != nil {
 		return nil, time.Time{}, err
 	}

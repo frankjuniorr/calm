@@ -93,3 +93,15 @@ func TestCopyLocalToS3(t *testing.T) {
 		t.Fatal("a directory without pictures folders must fail")
 	}
 }
+
+func TestLocalBackendStaysInItsFolder(t *testing.T) {
+	d := disk{t.TempDir()}
+	for _, key := range []string{"", "x.jpg", "orig/../x.jpg", "../orig/x.jpg", "/etc/passwd", "orig/a/b.jpg"} {
+		if err := d.put(key, []byte("x")); err == nil {
+			t.Errorf("put %q accepted", key)
+		}
+		if err := d.remove(key); err == nil {
+			t.Errorf("remove %q accepted", key)
+		}
+	}
+}
