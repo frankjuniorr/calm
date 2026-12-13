@@ -78,7 +78,7 @@ A API nunca devolve o valor de um token, só se ele está configurado.
 
 Por padrão o CALM usa **SQLite**, sem nada a configurar. Para usar **PostgreSQL 16 ou mais novo**, defina
 `CALM_DATABASE_URL=postgres://usuario:senha@servidor:5432/calm` (o banco precisa existir e o usuário ser o
-dono dele). As imagens continuam no diretório de dados; faça backup dos dois (`pg_dump` para o banco).
+dono dele). Faça backup do banco (`pg_dump`) e das imagens.
 
 Para levar os dados do SQLite para um PostgreSQL vazio, pare a aplicação e rode:
 
@@ -88,6 +88,19 @@ docker compose run --rm -e CALM_DATABASE_URL=postgres://... api copy-to-postgres
 
 A cópia é feita numa única transação, confere a contagem de cada tabela e não altera o SQLite.
 
+## Imagens em S3
+
+Por padrão as imagens ficam em `<diretório de dados>/media`. Para usar um bucket compatível com S3
+(Garage, MinIO, AWS), defina `CALM_S3_ENDPOINT`, `CALM_S3_ACCESS_KEY_ID`, `CALM_S3_SECRET_ACCESS_KEY` e,
+se precisar, `CALM_S3_BUCKET` (padrão `calm`) e `CALM_S3_REGION`. O bucket precisa existir. O navegador
+continua buscando as imagens na API, então o bucket não precisa ser exposto.
+
+Para enviar as imagens que já existem no disco (nada é apagado; pode repetir):
+
+```bash
+docker compose run --rm api copy-to-s3   # com as variáveis CALM_S3_* definidas
+```
+
 ## Desenvolvimento
 
 ```bash
@@ -95,6 +108,8 @@ just local       # sobe a stack Docker (nginx + api) em http://localhost:8088 �
 just local-seed  # opcional: copia ./data para o volume Docker antes
 just local-postgres # a mesma stack usando PostgreSQL
 just test-postgres  # testes da API contra PostgreSQL, em containers
+just local-s3       # PostgreSQL + imagens num bucket Garage, como no cluster
+just test-s3        # testes das imagens contra um Garage descartável
 just test        # go test -race -cover
 just lint        # go vet + golangci-lint + oxlint + tsc
 just scan        # gitleaks, trivy fs, govulncheck, npm audit (pula ferramentas ausentes)
