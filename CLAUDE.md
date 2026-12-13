@@ -133,6 +133,9 @@ Web checks only (no running the app): `cd web && npm ci && npm run lint && npm r
 - `release.yml` (tag `v*`): Trivy gate → multi-arch push to GHCR (`X.Y.Z`, `X.Y`, `latest`) with SBOM
   and provenance → cosign keyless signing → build provenance attestation → GitHub Release (shared workflow
   in `frankjuniorr/github-pipelines`: AI summary, image digests, commit list).
+  After the images are published, the `deploy` job bumps `image.tag` in the chart `k8s/calm` of the
+  `frankjuniorr/homelab` repo and merges that pull request (major versions are left open for review);
+  Argo CD applies it. Pre-releases are not deployed.
 - `scan-images.yml`: weekly Trivy scan of the published `latest` images.
 - Renovate (`renovate.json`): gomod (including the `go` directive and `go.work`), npm, docker,
   github-actions (weekly, grouped).
@@ -167,7 +170,9 @@ Web checks only (no running the app): `cd web && npm ci && npm run lint && npm r
 
 - **Never commit `.env`** (git-ignored; `.env.example` documents the variables with empty values).
 - Real values live in a **password manager**; deployments inject them from their own secret store.
-- CI uses **only the ephemeral `GITHUB_TOKEN`** — no repository secrets. Do not add any.
+- CI uses the ephemeral `GITHUB_TOKEN`, plus one repository secret: `HOMELAB_DEPLOY_TOKEN`, a
+  fine-grained token limited to the `homelab` repo (contents and pull requests), used only by the
+  release `deploy` job. Do not add others.
 - Tokens saved from the UI are stored in the SQLite `settings` table: treat DB backups as sensitive.
   The API never returns token values, only whether one is configured.
 - Do not put personal data (names, hostnames, IPs, domains, private links, local paths) in tracked
