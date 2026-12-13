@@ -1,0 +1,31 @@
+# Local test with the pictures in a Garage bucket (and PostgreSQL, the cluster setup): `just local-s3`.
+services:
+  api:
+    environment:
+      CALM_S3_ENDPOINT: http://garage:3900
+      CALM_S3_REGION: garage
+      CALM_S3_BUCKET: calm
+      CALM_S3_ACCESS_KEY_ID: GK000000000000000000000001
+      CALM_S3_SECRET_ACCESS_KEY: "0000000000000000000000000000000000000000000000000000000000000002"
+    depends_on:
+      garage:
+        condition: service_healthy
+
+  garage:
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    restart: unless-stopped
+    environment:
+      GARAGE_DEFAULT_ACCESS_KEY: GK000000000000000000000001
+      GARAGE_DEFAULT_SECRET_KEY: "0000000000000000000000000000000000000000000000000000000000000002"
+      GARAGE_DEFAULT_BUCKET: calm
+    volumes:
+      - ./docker/garage-local.toml:/etc/garage.toml:ro
+      - calm-garage:/var/lib/garage
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  calm-garage:

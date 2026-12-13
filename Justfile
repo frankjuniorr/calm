@@ -3,6 +3,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 golangci_version := "v2.15.0"
 govulncheck_version := "v1.10.0"
 compose_pg := "docker compose -f docker-compose.yml -f docker-compose.postgres.yml"
+compose_all := "docker compose -f docker-compose.yml -f docker-compose.postgres.yml -f docker-compose.s3.yml"
 
 default:
     @just --list
@@ -36,6 +37,20 @@ local-copy:
     {{compose_pg}} run --rm api copy-to-postgres
     {{compose_pg}} up -d --remove-orphans
 
+# like the cluster: PostgreSQL + pictures in a Garage bucket (starts empty: `just local-copy-s3`)
+local-s3:
+    {{compose_all}} up -d --build --remove-orphans
+    @echo "ready (PostgreSQL + S3): http://localhost:${CALM_PORT:-8088}"
+
+# copy the local volume (SQLite data and pictures) into the empty local PostgreSQL and bucket
+local-copy-s3:
+    {{compose_all}} build api
+    {{compose_all}} up -d --wait postgres garage
+    {{compose_all}} stop api web
+    {{compose_all}} run --rm api copy-to-postgres
+    {{compose_all}} run --rm api copy-to-s3
+    {{compose_all}} up -d --remove-orphans
+
 local-logs:
     docker compose logs -f
 
@@ -48,7 +63,7 @@ up: local
 
 # stop the local containers (keeps the data volume)
 down:
-    {{compose_pg}} down
+    {{compose_all}} down
 
 # replace the local volume with a copy of a deployed instance (CALM_SYNC_HOST = ssh host; one-way)
 dev-sync:
@@ -75,7 +90,7 @@ dev-sync:
 
 # remove the local containers AND the data volume
 dev-clean:
-    {{compose_pg}} down --volumes
+    {{compose_all}} down --volumes
 
 # --- quality --------------------------------------------------------------
 
@@ -83,6 +98,24 @@ dev-clean:
 test:
     cd api && go test -race -cover ./...
     cd cli && go test ./...
+
+# picture tests against a throwaway Garage, everything in containers
+test-s3:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    garage="$(sed -n 's/^ *image: \(dxflrs.*\)$/\1/p' docker-compose.s3.yml)"
+    go="$(sed -n 's/^FROM .*\(golang:[^ ]*\) AS .*/\1/p' api/Dockerfile)"
+    key=GK000000000000000000000001
+    secret=0000000000000000000000000000000000000000000000000000000000000002
+    trap 'docker rm -f calm-test-garage >/dev/null 2>&1; docker network rm calm-test-s3 >/dev/null 2>&1' EXIT
+    docker network create calm-test-s3 >/dev/null
+    docker run -d --name calm-test-garage --network calm-test-s3 -v "$PWD/docker/garage-local.toml":/etc/garage.toml:ro \
+      -e GARAGE_DEFAULT_ACCESS_KEY="$key" -e GARAGE_DEFAULT_SECRET_KEY="$secret" -e GARAGE_DEFAULT_BUCKET=calm \
+      "$garage" /garage server --single-node --default-bucket >/dev/null
+    for _ in $(seq 1 60); do docker exec calm-test-garage /garage bucket info calm >/dev/null 2>&1 && break; sleep 1; done
+    docker run --rm --network calm-test-s3 -v "$PWD":/src -w /src/api -v calm-test-gomod:/go/pkg/mod -e GOFLAGS=-buildvcs=false \
+      -e CALM_TEST_S3_ENDPOINT=http://calm-test-garage:3900 -e CALM_TEST_S3_BUCKET=calm \
+      -e CALM_TEST_S3_ACCESS_KEY_ID="$key" -e CALM_TEST_S3_SECRET_ACCESS_KEY="$secret" "$go" go test -count=1 -v -run 'Backend|S3' ./internal/media/
 
 # API tests against PostgreSQL, everything in containers
 test-postgres:

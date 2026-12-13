@@ -75,7 +75,7 @@ func New(st *store.Store, m media.ImageStore) http.Handler {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
 
-	r.Handle("/media/*", http.StripPrefix("/media/", cacheForever(http.FileServer(http.Dir(m.Dir())))))
+	r.Handle("/media/*", http.StripPrefix("/media/", cacheForever(m.Handler())))
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/collections", s.listCollections)

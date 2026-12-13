@@ -35,7 +35,9 @@ browser ──► calm-web (nginx, :8080, non-root)
 - Boxes (books only): `boxes` table; a book belongs to at most one box through its `box` (name) and
   `box_position` attributes, kept as 1, 2, 3… by the API. Deleting a box keeps its books unless
   `?books=delete`. API under `/api/v1/registry/boxes`. Reading state is `read` + `reading`.
-- Images: uploaded or cached from a remote `image_url`, stored under `/data/media` with thumbnails.
+- Images: uploaded or cached from a remote `image_url`, stored with thumbnails under `/data/media` or in an
+  S3 bucket (`media.ImageStore`, same keys in both), always served by the API at `/media/`.
+  `calm-api copy-to-s3` sends the local files to the bucket.
 - **Pick lists and registries live only in the database** (see below). The code holds the schema
   (which fields are pick lists, single/multi, max, strict), never the values.
 - Spotify (optional, vinyl only): the API matches records to albums (client credentials, no user
@@ -49,6 +51,9 @@ browser ──► calm-web (nginx, :8080, non-root)
 | `CALM_DATA_DIR` | api | `./data` (`/data` in the image) |
 | `CALM_ADDR` | api | `:8080` |
 | `CALM_DATABASE_URL` | api | empty (SQLite in the data dir); `postgres://...` uses PostgreSQL 16+ |
+| `CALM_S3_ENDPOINT` | api | empty (pictures in `<data>/media`); `http(s)://host:port` uses a bucket |
+| `CALM_S3_BUCKET` / `CALM_S3_REGION` | api | `calm` / `us-east-1` |
+| `CALM_S3_ACCESS_KEY_ID` / `CALM_S3_SECRET_ACCESS_KEY` | api | empty |
 | `CALM_DISCOGS_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
 | `CALM_APIFY_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
 | `CALM_SPOTIFY_CLIENT_ID` / `CALM_SPOTIFY_CLIENT_SECRET` | api | empty (optional; credentials saved in the UI take precedence) |
@@ -105,6 +110,9 @@ just dev-clean          # docker compose down + delete the local data volume
 just build-cli          # ./bin/calm
 just test               # go test -race -cover (api, cli)
 just test-postgres      # API tests against PostgreSQL, in containers
+just local-s3           # PostgreSQL + pictures in Garage (docker-compose.s3.yml)
+just local-copy-s3      # copy the local volume into the empty local PostgreSQL and bucket
+just test-s3            # picture tests against a throwaway Garage
 just lint               # go vet + golangci-lint (api, cli) + oxlint + tsc (web)
 just scan               # gitleaks, trivy fs, govulncheck, npm audit (skips tools not installed)
 just scan-images        # build both images locally + trivy image
@@ -144,7 +152,7 @@ Web checks only (no running the app): `cd web && npm ci && npm run lint && npm r
   `INSERT OR IGNORE`. **Every schema change needs a migration in both** `migrations/` and
   `migrations/postgres/` (numbered independently). Tests open the store with `storetest.Open`.
   `calm-api copy-to-postgres` moves SQLite data into an empty PostgreSQL (stop the server first).
-  Images stay in the data dir with either database; back up both (`pg_dump` for PostgreSQL).
+  Back up the database (`pg_dump` for PostgreSQL) and the pictures (data dir or bucket).
 - **Web**: TypeScript strict; lint with **oxlint** (`web/.oxlintrc.json`). typescript-eslint does not
   support the TypeScript 7 native compiler used here, so ESLint is not used.
 - **Docker**: base images pinned by tag **and** digest; Renovate bumps them. Build stages run on
