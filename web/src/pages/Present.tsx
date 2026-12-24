@@ -211,7 +211,10 @@ function Show({ col, schema }: { col: string; schema: Collection }) {
   const { data } = useAll(col)
   const { data: wants } = useQuery({ queryKey: ['wants', 1, ''], queryFn: () => discogs.wants(1, ''), enabled: col === 'vinyl', retry: false })
   const all = useMemo(() => toRecs(col, data?.items ?? []), [col, data])
-  const pages = useMemo(() => presentations[col](all, { wishlist: wants?.total }), [col, all, wants])
+  const pages = useMemo(() => {
+    const build = Object.hasOwn(presentations, col) ? presentations[col] : presentations.vinyl
+    return build(all, { wishlist: wants?.total })
+  }, [col, all, wants])
   const storageKey = `calm.presentation.${col}`
   const [prefs, setPrefs] = useState(() => loadPrefs(storageKey))
   const [name, setName] = useState(pages[0].name)
@@ -378,9 +381,10 @@ function Show({ col, schema }: { col: string; schema: Collection }) {
 /** Full-screen presentation of a collection. */
 export default function Present() {
   const { col = '' } = useParams()
-  const { data: schema } = useQuery({ queryKey: ['schema', col], queryFn: () => api.schema(col), enabled: !!presentations[col] })
-  const { data } = useAll(col, !!presentations[col])
-  if (!presentations[col]) return <Navigate to="/" replace />
+  const known = Object.hasOwn(presentations, col) // "constructor" and friends are not collections
+  const { data: schema } = useQuery({ queryKey: ['schema', col], queryFn: () => api.schema(col), enabled: known })
+  const { data } = useAll(col, known)
+  if (!known) return <Navigate to="/" replace />
   return (
     <div data-collection={col} className="app-shell">
       {schema && data ? <Show key={col} col={col} schema={schema} /> : <Loading />}
