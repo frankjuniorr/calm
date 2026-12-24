@@ -68,6 +68,7 @@ local ou injetados pelo sistema de deploy.
 |---|---|
 | `CALM_DISCOGS_TOKEN` | Token pessoal do Discogs (busca de discos, wishlist, sync). Opcional; também configurável pela UI (o da UI tem precedência). |
 | `CALM_APIFY_TOKEN` | Token do Apify (fotos de perfil do Instagram). Opcional; também configurável pela UI (o da UI tem precedência). |
+| `CALM_IMAGE_ALLOWED_HOSTS` | Imagens são baixadas de qualquer site público. Para baixar de um host da sua própria rede (um NAS, por exemplo), liste-o aqui, separado por vírgulas. |
 | `CALM_SPOTIFY_CLIENT_ID` / `CALM_SPOTIFY_CLIENT_SECRET` | Credenciais de um app do Spotify (procura os discos e mostra o player). Opcionais; também configuráveis pela UI (a da UI tem precedência). |
 | `CALM_PORT` | Porta do host onde o `docker compose` publica o web (padrão `8088`). |
 

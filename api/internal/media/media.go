@@ -10,7 +10,6 @@ import (
 	"image/png"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,26 +185,6 @@ func (s *Store) Remove(path string) {
 	}
 	s.delete(path)
 	s.delete(Thumb(path))
-}
-
-// Fetch downloads a remote image (used to cache covers locally).
-func Fetch(raw string) (io.ReadCloser, error) {
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("url inválida")
-	}
-	cl := &http.Client{Timeout: 20 * time.Second}
-	req, _ := http.NewRequest(http.MethodGet, raw, nil)
-	req.Header.Set("User-Agent", "calm/1.0")
-	resp, err := cl.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
-		return nil, fmt.Errorf("download falhou: HTTP %d", resp.StatusCode)
-	}
-	return resp.Body, nil
 }
 
 var _ = gif.Decode
