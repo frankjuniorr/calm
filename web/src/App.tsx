@@ -10,6 +10,7 @@ import { BoxPage } from './pages/Boxes'
 import ItemPage from './pages/ItemPage'
 import Settings from './pages/Settings'
 import About from './pages/About'
+import Present from './pages/Present'
 import SearchPage from './pages/Search'
 import Shortcuts from './components/Shortcuts'
 
@@ -58,6 +59,9 @@ export default function App() {
     document.title = label ? `CALM — ${label}` : 'CALM — Collection Archive & Library Manager'
   }, [scope, cols])
   const sorted = [...(cols ?? [])].sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key))
+
+  // full-screen modes have their own frame
+  if (pathname.startsWith('/present/')) return <Routes><Route path="/present/:col" element={<Present />} /></Routes>
 
   const item = (active: boolean) => `inline-flex items-baseline border-b py-1.5 text-[14px] transition ${active ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink'}`
 
