@@ -687,6 +687,8 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
+	// r is a copy made by the middleware, so net/http does not remove the files it spilled to disk
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	dry := r.URL.Query().Get("dry_run") == "true" || r.URL.Query().Get("dry_run") == "1"
 	skipDup := r.URL.Query().Get("skip_duplicates") != "false"
 
