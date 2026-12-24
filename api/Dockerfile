@@ -14,8 +14,10 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 # ---- runtime --------------------------------------------------------------
 FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+# busybox: CVE-2026-124747, fixed in the repository before a new base image ships it
 # hadolint ignore=DL3018
 RUN apk add --no-cache ca-certificates tzdata \
+ && apk add --no-cache --upgrade busybox busybox-binsh ssl_client \
  && adduser -D -H -u 10001 -s /sbin/nologin calm \
  && mkdir /data && chown calm:calm /data
 COPY --from=build /out/calm-api /usr/local/bin/calm-api
