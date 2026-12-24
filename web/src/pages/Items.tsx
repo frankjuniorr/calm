@@ -8,6 +8,7 @@ import { api, type Collection, type Item, type Stats } from '../lib/api'
 import { dateShort, first, list, money, useAll, useRegistry } from '../lib/data'
 import Dropdown from '../components/Dropdown'
 import { CoverPlay, SpotifyRefresh } from '../components/Spotify'
+import { ArrivalButton, useArrival, type Arrival } from '../components/Arrival'
 import { useSpotifyLinks } from '../lib/spotify'
 import { Book3D, Box3D } from '../components/Book3D'
 import { booksIn, boxFor, statusData, statusOf, useBoxes, usePatchBook } from '../lib/books'
@@ -111,7 +112,7 @@ function BookGrid({ items, flat, grouped, schema, reg, q }: { items: Item[]; fla
   )
 }
 
-function Card({ it, schema, no, q }: { it: Item; schema: Collection; no?: number; q: string }) {
+function Card({ it, schema, no, q, arrival }: { it: Item; schema: Collection; no?: number; q: string; arrival?: Arrival }) {
   const col = schema.key
   const to = `/c/${col}/item/${it.id}`
   const track = q ? findTrack(it.data.tracklist, q) : undefined
@@ -169,6 +170,7 @@ function Card({ it, schema, no, q }: { it: Item; schema: Collection; no?: number
         {track && <div className="mono mt-1 truncate text-[11px] text-accent" title={track}>♪ {track}</div>}
       </Link>
       {col === 'vinyl' && <CoverPlay item={it} />}
+      {arrival && <ArrivalButton item={it} arrival={arrival} className="mt-2" />}
     </div>
   )
 }
@@ -284,6 +286,7 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
   const { data: stats } = useQuery({ queryKey: ['stats', col], queryFn: () => api.stats(col) })
   const { data: all } = useQuery({ queryKey: ['items', col, 'all'], queryFn: () => api.items(col, new URLSearchParams({ per_page: '1000', sort: '-created_at' })), enabled: col === 'electronic' })
   const reg = useRegistry(col)
+  const arrival = useArrival()
 
   const set = (k: string, v: string) => {
     const n = new URLSearchParams(sp)
@@ -372,7 +375,7 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
         <BookGrid items={data.items} flat={flat} grouped={grouped} schema={schema} reg={reg} q={q} />
       ) : view === 'gallery' ? (
         <div className={`grid gap-x-7 gap-y-12 ${col === 'electronic' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6'}`}>
-          {data.items.map((it) => <Card key={it.id} it={it} schema={schema} no={reg.get(it.id)} q={q} />)}
+          {data.items.map((it) => <Card key={it.id} it={it} schema={schema} no={reg.get(it.id)} q={q} arrival={isVinyl ? arrival : undefined} />)}
         </div>
       ) : (
         <div className={`overflow-x-auto ${col === 'electronic' ? 'border border-line bg-surface px-4' : ''}`}>
@@ -393,7 +396,7 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
                   {cols.map((c, i) => (
                     <td key={c.key} className={`max-w-72 truncate px-3 py-2.5 ${c.className ?? ''}`}>
                       {i === 2 ? <Link to={`/c/${col}/item/${it.id}`} className="block truncate group-hover:text-accent">{c.cell(it, reg.get(it.id))}</Link> : c.cell(it, reg.get(it.id))}
-                      {c.key === 'title' && isVinyl && <span className="ml-2 inline-flex gap-1 align-middle"><Badges item={it} schema={schema} /></span>}
+                      {c.key === 'title' && isVinyl && <span className="ml-2 inline-flex items-center gap-1 align-middle"><Badges item={it} schema={schema} /><ArrivalButton item={it} arrival={arrival} className="ml-2" /></span>}
                     </td>
                   ))}
                 </tr>
