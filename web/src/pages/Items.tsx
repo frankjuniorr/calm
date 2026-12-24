@@ -355,7 +355,7 @@ export default function Items({ schema, view }: { schema: Collection; view: 'gal
             )}
           </>
         )}
-        <div className="ml-auto flex items-center gap-4">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           <ViewSwitch col={col} />
           <Dropdown variant="plain" label="Ordenar" value={sort} onChange={(v) => set('sort', v)}
             options={[

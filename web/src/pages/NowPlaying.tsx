@@ -131,7 +131,7 @@ function Player({ items }: { items: Item[] }) {
       </header>
 
       {/* portrait stacks sleeve over details; landscape (tablet by the turntable) puts them side by side */}
-      <main className="np relative flex min-h-0 flex-1 flex-col items-center gap-6 overflow-y-auto px-5 pb-6 landscape:flex-row landscape:gap-10 landscape:px-14">
+      <main className="np relative flex min-h-0 flex-1 flex-col items-center gap-6 overflow-y-auto overflow-x-hidden px-5 pb-6 landscape:flex-row landscape:gap-10 landscape:px-14">
         <div className="np-stage relative my-auto shrink-0">
           <div aria-hidden className={`np-disc ${spinning ? 'np-spin' : ''}`}>
             <div className="np-shine" />

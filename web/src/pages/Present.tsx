@@ -286,9 +286,9 @@ function Show({ col, schema }: { col: string; schema: Collection }) {
         if (Math.abs(d) <= 60) return
         if (focus) moveFocus(d < 0 ? 1 : -1); else goTo(d < 0 ? next : prev)
       }}>
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-4 py-3 md:px-8">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-line px-4 py-3 sm:gap-x-5 md:px-8">
         <Link to={`/c/${col}`} aria-label="Sair da apresentação"><BrandMark size={30} /></Link>
-        <span className="flex min-w-0 items-center gap-2.5"><ColIcon col={col} size={18} /><span className={`truncate ${head}`}>{shortName[col]} · Apresentação</span></span>
+        <span className="flex min-w-0 items-center gap-2.5"><ColIcon col={col} size={18} /><span className={`truncate ${head}`}>{shortName[col]}<span className="hidden sm:inline"> · Apresentação</span></span></span>
         <span className="flex-1" />
         {filter && <button type="button" onClick={() => setFilter(null)} className="btn btn-accent max-w-full"><span className="truncate">{filter.label}</span> <X size={14} aria-label="Limpar filtro" /></button>}
         <button type="button" className={iconBtn} onClick={() => setSettings(!settings)} aria-label="Ajustes da apresentação" aria-expanded={settings}><SlidersHorizontal size={16} /></button>

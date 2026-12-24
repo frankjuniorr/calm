@@ -96,6 +96,12 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--line); }
 :focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 
+/* grid items may shrink below their content, so wide charts and long words never push a phone screen sideways
+   (min-w-* utilities still win) */
+@layer base {
+  .grid > * { min-width: 0; }
+}
+
 @layer components {
 /* ── type ── */
 .serif { font-family: var(--font-serif); }
