@@ -77,6 +77,7 @@ async function req<T>(method: string, path: string, body?: BodyInit, json = fals
 }
 
 export const api = {
+  version: () => req<{ version: string }>('GET', '/api/v1/version'),
   collections: () => req<Collection[]>('GET', '/api/v1/collections'),
   schema: (c: string) => req<Collection>('GET', `/api/v1/${c}/schema`),
   stats: (c: string) => req<Stats>('GET', `/api/v1/${c}/stats`),

@@ -47,6 +47,9 @@ type Server struct {
 
 type ctxKey struct{}
 
+// Version is the release of the running binary, shown on the About page.
+var Version = "dev"
+
 func New(st *store.Store, m media.ImageStore) http.Handler {
 	s := &Server{st: st, media: m, books: bookinfo.NewResolver(), idCache: map[string]string{}, wantGone: map[int]time.Time{}}
 	s.spot.newClient = spotify.New
@@ -79,6 +82,7 @@ func New(st *store.Store, m media.ImageStore) http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/collections", s.listCollections)
+		r.Get("/version", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"version": Version}) })
 		r.Get("/stats/overview", s.overview)
 		r.Get("/settings/discogs", s.discogsStatus)
 		r.Put("/settings/discogs", s.discogsSave)

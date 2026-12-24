@@ -9,6 +9,7 @@ import CollectionPage from './pages/Collection'
 import { BoxPage } from './pages/Boxes'
 import ItemPage from './pages/ItemPage'
 import Settings from './pages/Settings'
+import About from './pages/About'
 import SearchPage from './pages/Search'
 import Shortcuts from './components/Shortcuts'
 
@@ -96,6 +97,7 @@ export default function App() {
           <Route path="/c/:col/:tab" element={<CollectionPage />} />
           <Route path="/transfer" element={<Navigate to="/settings#transfer" replace />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/about" element={<About />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
