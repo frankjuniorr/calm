@@ -9,6 +9,9 @@ import CollectionPage from './pages/Collection'
 import { BoxPage } from './pages/Boxes'
 import ItemPage from './pages/ItemPage'
 import Settings from './pages/Settings'
+import About from './pages/About'
+import Present from './pages/Present'
+import NowPlaying from './pages/NowPlaying'
 import SearchPage from './pages/Search'
 import Shortcuts from './components/Shortcuts'
 
@@ -58,6 +61,11 @@ export default function App() {
   }, [scope, cols])
   const sorted = [...(cols ?? [])].sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key))
 
+  // full-screen modes have their own frame
+  if (pathname.startsWith('/present/') || pathname === '/now-playing') {
+    return <Routes><Route path="/present/:col" element={<Present />} /><Route path="/now-playing" element={<NowPlaying />} /></Routes>
+  }
+
   const item = (active: boolean) => `inline-flex items-baseline border-b py-1.5 text-[14px] transition ${active ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink'}`
 
   return (
@@ -96,6 +104,7 @@ export default function App() {
           <Route path="/c/:col/:tab" element={<CollectionPage />} />
           <Route path="/transfer" element={<Navigate to="/settings#transfer" replace />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/about" element={<About />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

@@ -77,6 +77,7 @@ async function req<T>(method: string, path: string, body?: BodyInit, json = fals
 }
 
 export const api = {
+  version: () => req<{ version: string }>('GET', '/api/v1/version'),
   collections: () => req<Collection[]>('GET', '/api/v1/collections'),
   schema: (c: string) => req<Collection>('GET', `/api/v1/${c}/schema`),
   stats: (c: string) => req<Stats>('GET', `/api/v1/${c}/stats`),
@@ -86,6 +87,8 @@ export const api = {
   get: (c: string, id: string) => req<Item>('GET', `/api/v1/${c}/items/${id}`),
   create: (c: string, data: object) => req<Item & { discogs?: SyncResult }>('POST', `/api/v1/${c}/items`, JSON.stringify(data), true),
   update: (c: string, id: string, data: object) => req<Item>('PUT', `/api/v1/${c}/items/${id}`, JSON.stringify(data), true),
+  /** changes only the given fields; "" clears one */
+  patch: (c: string, id: string, data: object) => req<Item>('PATCH', `/api/v1/${c}/items/${id}`, JSON.stringify(data), true),
   remove: (c: string, id: string) => req<void>('DELETE', `/api/v1/${c}/items/${id}`),
   uploadImage: (c: string, id: string, file: File) => {
     const fd = new FormData()

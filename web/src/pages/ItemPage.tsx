@@ -293,7 +293,7 @@ function Edicao({ it, onEdit }: { it: Item; onEdit: () => void }) {
           <div className="relative">
             <ComicCover item={it} big seal={!it.image} />
             {ref.volume != null && (
-              <div className="absolute -right-4 -top-4 grid size-24 rotate-[8deg] place-items-center rounded-full border-2 border-[#1E1A14] bg-[#E8B22E] text-[#1E1A14]">
+              <div className="absolute -right-2 -top-4 grid size-24 sm:-right-4 rotate-[8deg] place-items-center rounded-full border-2 border-[#1E1A14] bg-[#E8B22E] text-[#1E1A14]">
                 <div className="text-center leading-none"><div className="mono text-[9px] uppercase tracking-[.14em]">Edição</div><div className="anton text-[38px] italic">{ref.volume}</div></div>
               </div>
             )}

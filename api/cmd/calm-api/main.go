@@ -131,6 +131,7 @@ func main() {
 		slog.Error("media", "err", err)
 		os.Exit(1)
 	}
+	server.Version = version
 	srv := &http.Server{Addr: addr, Handler: server.New(st, pictures), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		slog.Info("calm-api listening", "version", version, "addr", addr, "data", dir, "database", db, "images", images)

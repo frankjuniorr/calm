@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { IconFrame } from '../components/brand'
-import { NavLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, ChevronDown, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Disc3, Presentation, X } from 'lucide-react'
 import { api, discogs, type Collection, type Stats } from '../lib/api'
 import { meta, optionTabs } from '../lib/meta'
 import { buildSeries, dateShort, money, num, useAll } from '../lib/data'
@@ -111,6 +111,9 @@ export default function CollectionPage() {
           </div>
           <p className="mono mt-3 whitespace-pre-wrap text-[12px] text-muted"><Facts schema={schema} stats={stats} /></p>
         </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link to={`/present/${col}`} className="btn"><Presentation size={15} aria-hidden /> Apresentar</Link>
+          {col === 'vinyl' && <Link to="/now-playing" className="btn"><Disc3 size={15} aria-hidden /> Now Playing</Link>}
         <div className="relative flex">
           <button data-shortcut="new" title="Atalho: n" className={isComic ? 'btn btn-ink cond px-5 text-[15px] font-extrabold uppercase tracking-wide' : 'btn btn-outline'} onClick={() => setDialog({})}>
           + {m.newLabel}
@@ -129,6 +132,7 @@ export default function CollectionPage() {
               ))}
             </div>
           )}
+        </div>
         </div>
       </header>
 

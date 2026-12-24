@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation } from 'react-router-dom'
+import { useLocation, Link } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { SectionHead } from '../components/ui'
 import { apify, discogs } from '../lib/api'
@@ -160,7 +160,10 @@ export default function Settings() {
   useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView() }, [hash])
   return (
     <div className="rise">
-      <h1 className="serif text-[clamp(56px,7vw,88px)] font-normal leading-none">Configurações</h1>
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <h1 className="serif text-[clamp(56px,7vw,88px)] font-normal leading-none">Configurações</h1>
+        <Link to="/about" className="link">Sobre o CALM →</Link>
+      </div>
       <SectionHead n="01" title="Integrações" className="mt-12" />
       <DiscogsCard /><ApifyCard /><SpotifyCard />
       <div className="mt-16 grid gap-12 lg:grid-cols-12">

@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
 import type { Collection, Item, Stats } from '../lib/api'
 import { list, money, num, useAll, useRegistry } from '../lib/data'
 import { Bars, Empty, Loading, SectionHead, Sleeve } from '../components/ui'
 import { isPending } from './Items'
+import { ArrivalButton, useArrival } from '../components/Arrival'
 import { Dots, Who, WhoList } from '../components/Who'
 import { hasValue, useItemsDialog } from '../components/ItemsDialog'
 
@@ -27,14 +26,10 @@ export default function VinylHome({ schema, stats, onNew }: { schema: Collection
   const dlg = useItemsDialog(schema.key)
   const reg = useRegistry(schema.key)
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e6))
-  const qc = useQueryClient()
-  const receive = useMutation({
-    mutationFn: (it: Item) => api.update('vinyl', it.id, { ...it.data, purchase_date: new Date().toLocaleDateString('sv') }),
-    onSuccess: () => { for (const k of ['items', 'stats', 'overview', 'collections']) qc.invalidateQueries({ queryKey: [k] }) },
-  })
+  const arrival = useArrival()
   const items = data?.items ?? []
   const owned = useMemo(() => items.filter((i) => !isPending(i)).sort(byRecent), [items])
-  const pending = items.filter(isPending)
+  const pending = items.filter((i) => isPending(i) || arrival.arrived[i.id])
   const pool = items.filter((i) => i.image && !isPending(i))
   const lucky = pool.length ? pool[seed % pool.length] : undefined
   if (!data) return <Loading />
@@ -60,17 +55,19 @@ export default function VinylHome({ schema, stats, onNew }: { schema: Collection
 
       {pending.length > 0 && (
         <div className="mt-12 space-y-2">
-          {pending.map((p) => (
-            <div key={p.id} className="flex items-center gap-4 border border-dashed border-line px-4 py-3 transition hover:border-muted">
-              <Sleeve item={p} className="w-10 shrink-0" />
-              <Link to={`/c/vinyl/item/${p.id}`} className="min-w-0 flex-1">
-                <div className="eyebrow text-[10px]">A caminho</div>
-                <div className="truncate"><span className="serif text-[18px]">{p.data.title}</span> <span className="text-[12px] text-muted"><Dots parts={[<WhoList key="a" kind="artists" names={list(p.data.artists)} />, p.data.store && <Who key="s" kind="stores" name={String(p.data.store)} />, p.data.price === 0 && 'presente']} /></span></div>
-              </Link>
-              <button className="link hidden sm:inline" disabled={receive.isPending} onClick={() => receive.mutate(p)}
-                title="Define a data de cadastro como hoje">{receive.isPending && receive.variables?.id === p.id ? 'Salvando…' : 'Marcar como recebido →'}</button>
-            </div>
-          ))}
+          {pending.map((p) => {
+            const done = !!arrival.arrived[p.id]
+            return (
+              <div key={p.id} className="flex flex-wrap items-center gap-4 border border-dashed border-line px-4 py-3 transition hover:border-muted">
+                <Sleeve item={p} className="w-10 shrink-0" />
+                <Link to={`/c/vinyl/item/${p.id}`} className="min-w-0 flex-[1_1_220px]">
+                  <div className="eyebrow text-[10px]">{done ? `Entrou no acervo${reg.get(p.id) ? ` como nº ${reg.get(p.id)}` : ''}` : 'A caminho · sem data de chegada'}</div>
+                  <div className="truncate"><span className="serif text-[18px]">{p.data.title}</span> <span className="text-[12px] text-muted"><Dots parts={[<WhoList key="a" kind="artists" names={list(p.data.artists)} />, p.data.store && <Who key="s" kind="stores" name={String(p.data.store)} />, p.data.price === 0 && 'presente']} /></span></div>
+                </Link>
+                <ArrivalButton item={p} arrival={arrival} />
+              </div>
+            )
+          })}
         </div>
       )}
 
