@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.0 - 2026-12-24
+
+### Features
+
+- **vinyl:** register the arrival of a record with undo (4879c92)
+- **web:** add the About page (272b484)
+- **web:** add the presentation mode of each collection (69f8ea8)
+- **vinyl:** add the Now Playing screen (d1cf77c)
+
+### Bug fixes
+
+- **security:** patch busybox and golang.org/x/net vulnerabilities (e646ead)
+- **security:** refuse private network addresses in image downloads (2110c3a)
+- **api:** remove the temporary file left by large imports (e7ff2a1)
+- **web:** fit every screen on phones and tablets (8032ccf)
+- **web:** accept only known collections in the presentation route (b13ffc5)
+
+### Build and CI
+
+- deploy each release to the cluster through the homelab chart (e13cebb)
+
 ## 0.5.0 - 2026-12-13
 
 ### Features
