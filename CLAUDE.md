@@ -57,6 +57,7 @@ browser ──► calm-web (nginx, :8080, non-root)
 | `CALM_DISCOGS_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
 | `CALM_APIFY_TOKEN` | api | empty (optional; a token saved in the UI takes precedence) |
 | `CALM_SPOTIFY_CLIENT_ID` / `CALM_SPOTIFY_CLIENT_SECRET` | api | empty (optional; credentials saved in the UI take precedence) |
+| `CALM_IMAGE_ALLOWED_HOSTS` | api | empty; hosts of the private network images may be downloaded from (public hosts always work) |
 | `CALM_API_UPSTREAM` | web | `http://api:8080` |
 | `NGINX_RESOLVER` | web | `127.0.0.11` |
 | `CALM_PORT` | docker compose | `8088` (host port → web `8080`) |
