@@ -11,6 +11,7 @@ import ItemPage from './pages/ItemPage'
 import Settings from './pages/Settings'
 import About from './pages/About'
 import Present from './pages/Present'
+import NowPlaying from './pages/NowPlaying'
 import SearchPage from './pages/Search'
 import Shortcuts from './components/Shortcuts'
 
@@ -61,7 +62,9 @@ export default function App() {
   const sorted = [...(cols ?? [])].sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key))
 
   // full-screen modes have their own frame
-  if (pathname.startsWith('/present/')) return <Routes><Route path="/present/:col" element={<Present />} /></Routes>
+  if (pathname.startsWith('/present/') || pathname === '/now-playing') {
+    return <Routes><Route path="/present/:col" element={<Present />} /><Route path="/now-playing" element={<NowPlaying />} /></Routes>
+  }
 
   const item = (active: boolean) => `inline-flex items-baseline border-b py-1.5 text-[14px] transition ${active ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink'}`
 
